@@ -237,6 +237,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('book/video-categories', [BookCategoryController::class, 'getVideoCategories'])->name('book.video-categories');
     Route::put('book/chapter/{chapter}/video', [BookCategoryController::class, 'updateChapterVideo'])->name('book.chapter.video.update');
 
+    // Pictures of book and Topik 2 chapters (Cloudflare R2)
+    Route::post('chapter-images', [App\Http\Controllers\ChapterImageController::class, 'store'])->name('chapter-images.store');
+    Route::put('chapter-images/reorder', [App\Http\Controllers\ChapterImageController::class, 'reorder'])->name('chapter-images.reorder');
+    Route::delete('chapter-images/{image}', [App\Http\Controllers\ChapterImageController::class, 'destroy'])->name('chapter-images.destroy');
+
     // Community Playlist Routes
     Route::get('community-playlist', [App\Http\Controllers\CommunityPlaylistController::class, 'index'])->name('community-playlist.index');
     Route::get('community-playlist/{playlist}', [App\Http\Controllers\CommunityPlaylistController::class, 'show'])->name('community-playlist.show');

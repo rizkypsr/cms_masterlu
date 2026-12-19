@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\ChapterImage;
 use App\Models\Topic2;
 use App\Models\Topic2Chapter;
 use App\Models\Topic2Content;
@@ -76,6 +77,7 @@ class Topic2Controller extends Controller
         return Inertia::render('Topic2/Content', [
             'chapter' => $chapter,
             'contents' => $contents,
+            'images' => ChapterImage::ofChapter('topics2', $chapter->id)->get(),
         ]);
     }
 
@@ -206,8 +208,9 @@ class Topic2Controller extends Controller
                 Topic2Content::where('topics2_chapters_id', $chapter->id)->delete();
             }
 
-            // Delete all chapters for this topic2
+            // Delete all chapters for this topic2, with their pictures
             Topic2Chapter::where('topics2_id', $topic2->id)->delete();
+            ChapterImage::deleteFor('topics2', $chapters->modelKeys());
 
             // Delete the topic2
             $topic2->delete();
@@ -334,8 +337,9 @@ class Topic2Controller extends Controller
             Topic2Content::where('topics2_chapters_id', $chapter->id)->delete();
         }
 
-        // Delete all chapters for this topic2
+        // Delete all chapters for this topic2, with their pictures
         Topic2Chapter::where('topics2_id', $topic2->id)->delete();
+        ChapterImage::deleteFor('topics2', $chapters->modelKeys());
 
         // Delete the topic2
         $topic2->delete();
@@ -494,8 +498,11 @@ class Topic2Controller extends Controller
         // Delete all contents for this chapter
         Topic2Content::where('topics2_chapters_id', $chapter->id)->delete();
 
-        // Delete the chapter
+        $chapterIds = ChapterImage::chapterTreeIds('topics2', $chapter->id);
+
+        // Delete the chapter, with the pictures of it and its sub-chapters
         $chapter->delete();
+        ChapterImage::deleteFor('topics2', $chapterIds);
 
         return back();
     }
