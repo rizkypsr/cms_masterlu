@@ -2,6 +2,7 @@
 import { Icon } from '@iconify/vue';
 import { Head, usePage, useForm, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
+import ChapterImages from '@/components/ChapterImages.vue';
 import TiptapEditor from '@/components/TiptapEditor.vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +39,7 @@ interface Topic2Content {
 const props = defineProps<{
     chapter: Topic2Chapter;
     contents: Topic2Content[];
+    images: { id: number; url: string; width: number | null; height: number | null; seq: number }[];
 }>();
 
 const page = usePage();
@@ -213,6 +215,8 @@ const goBack = () => {
                         </Button>
                     </div>
                 </div>
+
+                <ChapterImages owner-type="topics2" :chapter-id="chapter.id" :images="images" />
 
                 <!-- Controls -->
                 <div class="flex items-center justify-end border-b border-gray-200 px-4 py-2">
