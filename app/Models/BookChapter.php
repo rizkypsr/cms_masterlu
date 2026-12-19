@@ -20,6 +20,7 @@ class BookChapter extends Model
         'seq',
         'have_child',
         'video_category_id',
+        'youtube_url',
     ];
 
     public function book(): BelongsTo

@@ -749,15 +749,30 @@ class BookCategoryController extends Controller
         return response()->json($videoCategories);
     }
 
-    // Update chapter's video category
+    /**
+     * Link a chapter to a video category or to a YouTube video, never both. Sending neither clears the link.
+     *
+     * The `youtube_url` column is created by the API's migration, and the URL pattern mirrors the one the API reads.
+     */
     public function updateChapterVideo(Request $request, BookChapter $chapter)
     {
-        $request->validate([
-            'video_category_id' => 'nullable|exists:video_category,id',
+        $data = $request->validate([
+            'video_category_id' => ['nullable', 'integer', 'exists:video_category,id', 'prohibits:youtube_url'],
+            'youtube_url' => [
+                'nullable',
+                'string',
+                'max:255',
+                'regex:~^https?://(?:www\.|m\.)?(?:youtu\.be/|youtube(?:-nocookie)?\.com/(?:watch\?(?:[^#]*&)?v=|embed/|shorts/|live/|v/))[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])~i',
+            ],
+        ], [
+            'youtube_url.regex' => 'Link YouTube tidak valid. Contoh: https://youtu.be/GeP905oAQ1A',
+            'youtube_url.max' => 'Link YouTube terlalu panjang (maksimal 255 karakter).',
+            'video_category_id.prohibits' => 'Pilih salah satu: Link ke Video atau Link YouTube.',
         ]);
 
         $chapter->update([
-            'video_category_id' => $request->video_category_id,
+            'video_category_id' => $data['video_category_id'] ?? null,
+            'youtube_url' => $data['youtube_url'] ?? null,
         ]);
 
         return back();

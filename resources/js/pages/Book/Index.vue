@@ -53,6 +53,7 @@ interface BookChapter {
     have_child: number;
     parent_id: number | null;
     video_category_id?: number | null;
+    youtube_url?: string | null;
     children?: BookChapter[];
 }
 
@@ -458,6 +459,23 @@ const navigateToContent = (chapterId: number) => {
 const videoModalOpen = ref(false);
 const selectedChapterForVideo = ref<BookChapter | null>(null);
 const selectedVideoCategory = ref<any | null>(null);
+const videoLinkType = ref<'video' | 'youtube'>('video');
+const videoForm = useForm({
+    video_category_id: null as number | null,
+    youtube_url: null as string | null,
+});
+const youtubeInput = ref('');
+
+// Same pattern as BookCategoryController::updateChapterVideo: links to one video only, no playlists or channels.
+const YOUTUBE_URL =
+    /^https?:\/\/(?:www\.|m\.)?(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])/i;
+const youtubeId = computed(() => youtubeInput.value.trim().match(YOUTUBE_URL)?.[1] ?? null);
+
+const canSaveVideo = computed(() => (videoLinkType.value === 'video' ? !!selectedVideoCategory.value : !!youtubeId.value));
+const videoFormError = computed(() => videoForm.errors.youtube_url || videoForm.errors.video_category_id);
+
+const videoButtonTitle = (chapter: BookChapter) =>
+    chapter.youtube_url ? 'Link YouTube' : chapter.video_category_id ? 'Link ke Video' : 'Pilih video';
 
 // Video modal pagination
 const videoModalItemsPerPage = ref(10);
@@ -492,6 +510,9 @@ const goToVideoModalPage = (page: number) => {
 const openVideoModal = (chapter: BookChapter) => {
     selectedChapterForVideo.value = chapter;
     selectedVideoCategory.value = null;
+    videoLinkType.value = chapter.youtube_url ? 'youtube' : 'video';
+    youtubeInput.value = chapter.youtube_url ?? '';
+    videoForm.clearErrors();
     videoModalSearchQuery.value = '';
     videoModalCurrentPage.value = 1;
     videoModalOpen.value = true;
@@ -501,12 +522,13 @@ const selectVideoCategory = (video: any) => {
     selectedVideoCategory.value = video;
 };
 
-const handleVideoSubmit = () => {
+const submitVideoLink = (link: { video_category_id: number | null; youtube_url: string | null }) => {
     if (!selectedChapterForVideo.value) return;
-    
-    router.put(`/book/chapter/${selectedChapterForVideo.value.id}/video`, {
-        video_category_id: selectedVideoCategory.value?.id || null,
-    }, {
+
+    videoForm.video_category_id = link.video_category_id;
+    videoForm.youtube_url = link.youtube_url;
+    videoForm.put(`/book/chapter/${selectedChapterForVideo.value.id}/video`, {
+        preserveScroll: true,
         onSuccess: () => {
             videoModalOpen.value = false;
             selectedChapterForVideo.value = null;
@@ -514,6 +536,19 @@ const handleVideoSubmit = () => {
         },
     });
 };
+
+const saveVideoLink = () => {
+    if (!canSaveVideo.value) return;
+
+    submitVideoLink(
+        videoLinkType.value === 'video'
+            ? { video_category_id: selectedVideoCategory.value.id, youtube_url: null }
+            : { video_category_id: null, youtube_url: youtubeInput.value.trim() },
+    );
+};
+
+// Always sends nulls, whatever is highlighted in the table or typed in the field.
+const removeVideoLink = () => submitVideoLink({ video_category_id: null, youtube_url: null });
 
 // Scroll preservation
 const leftPanelScroll = ref<HTMLElement | null>(null);
@@ -751,9 +786,9 @@ const saveLeftPanelScroll = () => {
                                                         <button
                                                             @click="openVideoModal(grandchild)"
                                                             class="flex h-7 w-7 items-center justify-center rounded bg-[#9b59b6] text-white hover:bg-[#8e44ad]"
-                                                            title="Select Video"
+                                                            :title="videoButtonTitle(grandchild)"
                                                         >
-                                                            <Icon icon="mdi:video" class="h-4 w-4" />
+                                                            <Icon :icon="grandchild.youtube_url ? 'mdi:youtube' : grandchild.video_category_id ? 'mdi:video' : 'mdi:video-outline'" class="h-4 w-4" />
                                                         </button>
                                                         <button
                                                             @click="openChapterModal('edit', undefined, grandchild)"
@@ -785,9 +820,9 @@ const saveLeftPanelScroll = () => {
                                                 <button
                                                     @click="openVideoModal(child)"
                                                     class="flex h-7 w-7 items-center justify-center rounded bg-[#9b59b6] text-white hover:bg-[#8e44ad]"
-                                                    title="Select Video"
+                                                    :title="videoButtonTitle(child)"
                                                 >
-                                                    <Icon icon="mdi:video" class="h-4 w-4" />
+                                                    <Icon :icon="child.youtube_url ? 'mdi:youtube' : child.video_category_id ? 'mdi:video' : 'mdi:video-outline'" class="h-4 w-4" />
                                                 </button>
                                                 <button
                                                     @click="openChapterModal('edit', undefined, child)"
@@ -1060,144 +1095,194 @@ const saveLeftPanelScroll = () => {
         <Dialog :open="videoModalOpen" @update:open="videoModalOpen = $event">
             <DialogContent class="top-[5%] max-h-[90vh] translate-y-0 flex flex-col overflow-hidden sm:max-w-4xl">
                 <DialogHeader>
-                    <DialogTitle>Pilih Video untuk: {{ selectedChapterForVideo?.title }}</DialogTitle>
+                    <DialogTitle>Video untuk: {{ selectedChapterForVideo?.title }}</DialogTitle>
                 </DialogHeader>
 
-                <div class="flex-1 overflow-hidden py-4">
-                    <div class="flex h-full flex-col space-y-4">
+                <div class="min-h-0 flex-1 overflow-y-auto">
+                    <div class="flex flex-col space-y-4 p-0.5">
                         <!-- Current selection -->
-                        <div v-if="selectedChapterForVideo?.video_category_id" class="rounded bg-blue-50 p-3">
-                            <p class="text-sm font-medium text-blue-900">Video saat ini:</p>
-                            <a 
+                        <div v-if="selectedChapterForVideo?.video_category_id || selectedChapterForVideo?.youtube_url" class="rounded bg-blue-50 p-3">
+                            <p class="text-sm font-medium text-blue-900">Saat ini:</p>
+                            <a
+                                v-if="selectedChapterForVideo.video_category_id"
                                 :href="`/video/video-category/${selectedChapterForVideo.video_category_id}`"
                                 target="_blank"
                                 class="text-sm text-blue-700 hover:underline cursor-pointer"
                             >
                                 {{ videoCategories.find(v => v.id === selectedChapterForVideo?.video_category_id)?.title || 'Unknown' }}
                             </a>
+                            <a
+                                v-else
+                                :href="selectedChapterForVideo.youtube_url!"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="text-sm break-all text-blue-700 hover:underline"
+                            >
+                                {{ selectedChapterForVideo.youtube_url }}
+                            </a>
                         </div>
 
-                        <!-- Controls -->
-                        <div class="flex items-center justify-between">
-                            <div class="flex items-center gap-2">
-                                <select 
-                                    v-model="videoModalItemsPerPage" 
-                                    class="rounded border border-gray-300 px-2 py-1 text-sm"
-                                    @change="videoModalCurrentPage = 1"
-                                >
-                                    <option :value="10">10</option>
-                                    <option :value="25">25</option>
-                                    <option :value="50">50</option>
-                                </select>
-                                <span class="text-sm text-gray-600">items/page</span>
-                            </div>
-                            <Input 
-                                v-model="videoModalSearchQuery"
-                                placeholder="Search..."
-                                class="h-8 w-48"
-                                @input="videoModalCurrentPage = 1"
+                        <!-- Link type -->
+                        <div class="flex flex-wrap gap-x-6 gap-y-2 border-b border-gray-200 pb-3" role="radiogroup" aria-label="Jenis link">
+                            <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                                <input v-model="videoLinkType" type="radio" name="video-link-type" value="video" @change="videoForm.clearErrors()" />
+                                Link ke Video
+                            </label>
+                            <label class="flex cursor-pointer items-center gap-2 text-sm text-gray-700">
+                                <input v-model="videoLinkType" type="radio" name="video-link-type" value="youtube" @change="videoForm.clearErrors()" />
+                                Link YouTube
+                            </label>
+                        </div>
+
+                        <!-- YouTube link -->
+                        <div v-if="videoLinkType === 'youtube'" class="space-y-3">
+                            <Input
+                                v-model="youtubeInput"
+                                type="url"
+                                maxlength="255"
+                                placeholder="https://youtu.be/..."
+                                aria-label="Link YouTube"
+                                @input="videoForm.clearErrors()"
+                                @keydown.enter.prevent="saveVideoLink"
+                            />
+                            <p v-if="youtubeInput.trim() && !youtubeId" class="text-sm text-red-500">
+                                Link YouTube tidak valid. Contoh: https://youtu.be/GeP905oAQ1A
+                            </p>
+                            <img
+                                v-if="youtubeId"
+                                :src="`https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`"
+                                alt="Thumbnail video YouTube"
+                                class="aspect-video w-full max-w-sm rounded border border-gray-200 object-cover"
                             />
                         </div>
 
-                        <!-- Table -->
-                        <div class="flex-1 overflow-auto rounded border">
-                            <table class="w-full">
-                                <thead class="sticky top-0 bg-gray-50">
-                                    <tr class="border-b border-gray-200">
-                                        <th class="px-4 py-2 text-left text-sm font-medium text-gray-600">Title</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr 
-                                        v-for="video in paginatedVideoCategories" 
-                                        :key="video.id"
-                                        @click="selectVideoCategory(video)"
-                                        :class="[
-                                            'cursor-pointer border-b border-gray-100 hover:bg-gray-50',
-                                            selectedVideoCategory?.id === video.id ? 'bg-blue-50' : ''
-                                        ]"
+                        <template v-else>
+                            <!-- Controls -->
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <select 
+                                        v-model="videoModalItemsPerPage" 
+                                        class="rounded border border-gray-300 px-2 py-1 text-sm"
+                                        @change="videoModalCurrentPage = 1"
                                     >
-                                        <td class="px-4 py-2 text-sm text-gray-600">{{ video.title }}</td>
-                                    </tr>
-                                    <tr v-if="paginatedVideoCategories.length === 0">
-                                        <td class="px-4 py-8 text-center text-sm text-gray-500">
-                                            Tidak ada data
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <!-- Pagination -->
-                        <div class="flex items-center justify-between border-t pt-2">
-                            <div class="text-sm text-gray-600">
-                                Showing {{ videoModalShowingFrom }} to {{ videoModalShowingTo }} of {{ filteredVideoCategories.length }} entries
+                                        <option :value="10">10</option>
+                                        <option :value="25">25</option>
+                                        <option :value="50">50</option>
+                                    </select>
+                                    <span class="text-sm whitespace-nowrap text-gray-600">items/page</span>
+                                </div>
+                                <Input 
+                                    v-model="videoModalSearchQuery"
+                                    placeholder="Search..."
+                                    class="h-8 w-48 min-w-0"
+                                    @input="videoModalCurrentPage = 1"
+                                />
                             </div>
-                            <div class="flex items-center gap-1">
-                                <button
-                                    type="button"
-                                    @click="goToVideoModalPage(videoModalCurrentPage - 1)"
-                                    :disabled="videoModalCurrentPage === 1"
-                                    class="flex h-8 items-center justify-center rounded border border-gray-300 bg-white px-3 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    Previous
-                                </button>
-                                
-                                <template v-for="page in videoModalTotalPages" :key="page">
+
+                            <!-- Table -->
+                            <div class="overflow-x-auto rounded border">
+                                <table class="w-full">
+                                    <thead class="sticky top-0 bg-gray-50">
+                                        <tr class="border-b border-gray-200">
+                                            <th class="px-4 py-2 text-left text-sm font-medium text-gray-600">Title</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr 
+                                            v-for="video in paginatedVideoCategories" 
+                                            :key="video.id"
+                                            @click="selectVideoCategory(video)"
+                                            :class="[
+                                                'cursor-pointer border-b border-gray-100 hover:bg-gray-50',
+                                                selectedVideoCategory?.id === video.id ? 'bg-blue-50' : ''
+                                            ]"
+                                        >
+                                            <td class="px-4 py-2 text-sm text-gray-600">{{ video.title }}</td>
+                                        </tr>
+                                        <tr v-if="paginatedVideoCategories.length === 0">
+                                            <td class="px-4 py-8 text-center text-sm text-gray-500">
+                                                Tidak ada data
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <!-- Pagination -->
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                                <div class="text-sm text-gray-600">
+                                    Showing {{ videoModalShowingFrom }} to {{ videoModalShowingTo }} of {{ filteredVideoCategories.length }} entries
+                                </div>
+                                <div class="flex flex-wrap items-center gap-1">
                                     <button
                                         type="button"
-                                        v-if="page === 1 || page === videoModalTotalPages || (page >= videoModalCurrentPage - 1 && page <= videoModalCurrentPage + 1)"
-                                        @click="goToVideoModalPage(page)"
-                                        :class="[
-                                            'flex h-8 min-w-[32px] items-center justify-center rounded border px-2 text-sm',
-                                            page === videoModalCurrentPage 
-                                                ? 'border-[#337ab7] bg-[#337ab7] text-white hover:bg-[#286090]' 
-                                                : 'border-gray-300 bg-white hover:bg-gray-50'
-                                        ]"
+                                        @click="goToVideoModalPage(videoModalCurrentPage - 1)"
+                                        :disabled="videoModalCurrentPage === 1"
+                                        class="flex h-8 items-center justify-center rounded border border-gray-300 bg-white px-3 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                                     >
-                                        {{ page }}
+                                        Previous
                                     </button>
-                                    <span 
-                                        v-else-if="page === videoModalCurrentPage - 2 || page === videoModalCurrentPage + 2"
-                                        class="flex h-8 w-8 items-center justify-center text-gray-400"
+                                
+                                    <template v-for="page in videoModalTotalPages" :key="page">
+                                        <button
+                                            type="button"
+                                            v-if="page === 1 || page === videoModalTotalPages || (page >= videoModalCurrentPage - 1 && page <= videoModalCurrentPage + 1)"
+                                            @click="goToVideoModalPage(page)"
+                                            :class="[
+                                                'flex h-8 min-w-[32px] items-center justify-center rounded border px-2 text-sm',
+                                                page === videoModalCurrentPage 
+                                                    ? 'border-[#337ab7] bg-[#337ab7] text-white hover:bg-[#286090]' 
+                                                    : 'border-gray-300 bg-white hover:bg-gray-50'
+                                            ]"
+                                        >
+                                            {{ page }}
+                                        </button>
+                                        <span 
+                                            v-else-if="page === videoModalCurrentPage - 2 || page === videoModalCurrentPage + 2"
+                                            class="flex h-8 w-8 items-center justify-center text-gray-400"
+                                        >
+                                            ...
+                                        </span>
+                                    </template>
+
+                                    <button
+                                        type="button"
+                                        @click="goToVideoModalPage(videoModalCurrentPage + 1)"
+                                        :disabled="videoModalCurrentPage === videoModalTotalPages"
+                                        class="flex h-8 items-center justify-center rounded border border-gray-300 bg-white px-3 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
                                     >
-                                        ...
-                                    </span>
-                                </template>
-
-                                <button
-                                    type="button"
-                                    @click="goToVideoModalPage(videoModalCurrentPage + 1)"
-                                    :disabled="videoModalCurrentPage === videoModalTotalPages"
-                                    class="flex h-8 items-center justify-center rounded border border-gray-300 bg-white px-3 text-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    Next
-                                </button>
+                                        Next
+                                    </button>
+                                </div>
                             </div>
-                        </div>
 
-                        <!-- Actions -->
-                        <div class="flex justify-end gap-2 pt-2">
-                            <Button type="button" variant="outline" @click="videoModalOpen = false">Batal</Button>
-                            <Button 
-                                v-if="selectedChapterForVideo?.video_category_id"
-                                type="button"
-                                variant="outline"
-                                class="border-red-500 text-red-500 hover:bg-red-50"
-                                @click="handleVideoSubmit()"
-                            >
-                                Hapus Video
-                            </Button>
-                            <Button 
-                                type="button"
-                                class="bg-[#5cb85c] hover:bg-[#4cae4c]" 
-                                :disabled="!selectedVideoCategory"
-                                @click="handleVideoSubmit()"
-                            >
-                                Pilih Video
-                            </Button>
-                        </div>
+                        </template>
+
+                        <InputError :message="videoFormError" />
                     </div>
+                </div>
+
+                <!-- Actions: outside the scrolling body so they stay in view -->
+                <div class="flex flex-wrap justify-end gap-2 border-t border-gray-200 pt-4">
+                    <Button type="button" variant="outline" @click="videoModalOpen = false">Batal</Button>
+                    <Button 
+                        v-if="selectedChapterForVideo?.video_category_id || selectedChapterForVideo?.youtube_url"
+                        type="button"
+                        variant="outline"
+                        class="border-red-500 text-red-500 hover:bg-red-50"
+                        :disabled="videoForm.processing"
+                        @click="removeVideoLink"
+                    >
+                        Hapus Video
+                    </Button>
+                    <Button 
+                        type="button"
+                        class="bg-[#5cb85c] hover:bg-[#4cae4c]" 
+                        :disabled="!canSaveVideo || videoForm.processing"
+                        @click="saveVideoLink"
+                    >
+                        Simpan
+                    </Button>
                 </div>
             </DialogContent>
         </Dialog>
