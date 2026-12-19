@@ -7,6 +7,7 @@ use App\Models\BookAudio;
 use App\Models\BookChapter;
 use App\Models\BookContent;
 use App\Models\Category;
+use App\Models\ChapterImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -96,6 +97,7 @@ class BookCategoryController extends Controller
         return Inertia::render('Book/Content', [
             'chapter' => $chapter,
             'contents' => $contents,
+            'images' => ChapterImage::ofChapter('book', $chapter->id)->get(),
         ]);
     }
 
@@ -233,8 +235,9 @@ class BookCategoryController extends Controller
                 BookContent::where('book_chapters_id', $chapter->id)->delete();
             }
 
-            // Delete all chapters for this book
+            // Delete all chapters for this book, with their pictures
             BookChapter::where('book_id', $book->id)->delete();
+            ChapterImage::deleteFor('book', $chapters->modelKeys());
 
             // Delete cover file
             if ($book->url) {
@@ -471,8 +474,9 @@ class BookCategoryController extends Controller
             BookContent::where('book_chapters_id', $chapter->id)->delete();
         }
 
-        // Delete all chapters for this book
+        // Delete all chapters for this book, with their pictures
         BookChapter::where('book_id', $book->id)->delete();
+        ChapterImage::deleteFor('book', $chapters->modelKeys());
 
         // Delete cover file - handle both relative and full URLs
         if ($book->url) {
@@ -647,7 +651,10 @@ class BookCategoryController extends Controller
 
     public function destroyChapter(BookChapter $chapter)
     {
+        $chapterIds = ChapterImage::chapterTreeIds('book', $chapter->id);
+
         $chapter->delete();
+        ChapterImage::deleteFor('book', $chapterIds);
 
         return back();
     }
