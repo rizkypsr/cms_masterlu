@@ -325,7 +325,7 @@ const deleteCategory = (c: Category) => {
                                 </tr>
                                 <tr v-for="e in group.items" :key="e.id" class="border-b border-gray-100 hover:bg-gray-50">
                                     <td class="px-2 py-2 sm:px-4 text-sm">
-                                        <Link :href="`/audio2/episode/${e.id}/transcript`" class="font-medium text-gray-800 hover:text-[#337ab7]">{{ e.title }}</Link>
+                                        <Link :href="`/audio2/episode/${e.id}/transcript`" title="Buka halaman transkrip" class="font-medium text-gray-800 hover:text-[#337ab7] hover:underline">{{ e.title }}</Link>
                                         <div v-if="e.aired_on || e.duration" class="text-xs text-gray-500 md:hidden">
                                             {{ [e.aired_on ? formatDate(e.aired_on) : null, e.duration].filter(Boolean).join(' · ') }}
                                         </div>
@@ -339,7 +339,7 @@ const deleteCategory = (c: Category) => {
                                         <span v-else class="text-xs text-gray-500">Kosong</span>
                                     </td>
                                     <td class="px-2 py-2 sm:px-4">
-                                        <div class="ml-auto grid w-max grid-cols-3 gap-1 sm:flex sm:items-center">
+                                        <div class="ml-auto grid w-max grid-cols-2 gap-1 sm:flex sm:items-center">
                                             <button
                                                 @click="openModal('edit', e)"
                                                 title="Edit episode"
@@ -354,13 +354,6 @@ const deleteCategory = (c: Category) => {
                                             >
                                                 <Icon icon="mdi:delete" class="h-3 w-3" />
                                             </button>
-                                            <Link
-                                                :href="`/audio2/episode/${e.id}/transcript`"
-                                                title="Kelola transkrip"
-                                                class="flex h-6 w-6 items-center justify-center rounded bg-[#337ab7] text-white hover:bg-[#286090]"
-                                            >
-                                                <Icon icon="mdi:text-box-outline" class="h-3 w-3" />
-                                            </Link>
                                             <button
                                                 @click="openFull(e)"
                                                 title="Input semua transkrip (teks full)"
