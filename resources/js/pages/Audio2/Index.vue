@@ -284,11 +284,11 @@ const deleteCategory = (c: Category) => {
                         <table class="w-full">
                             <thead class="sticky top-0 z-10 bg-gray-50">
                                 <tr class="border-b border-gray-200 text-left text-sm font-medium text-gray-600">
-                                    <th class="w-0 px-2 py-2 sm:px-4"></th>
                                     <th class="px-2 py-2 sm:px-4">Judul</th>
                                     <th class="hidden w-40 px-2 py-2 sm:px-4 md:table-cell">Tanggal</th>
                                     <th class="hidden w-24 px-2 py-2 sm:px-4 md:table-cell">Durasi</th>
                                     <th class="w-28 px-2 py-2 sm:px-4">Transkrip</th>
+                                    <th class="w-0 px-2 py-2 text-right sm:px-4">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody v-for="group in monthGroups" :key="String(group.month)">
@@ -299,8 +299,22 @@ const deleteCategory = (c: Category) => {
                                     </td>
                                 </tr>
                                 <tr v-for="e in group.items" :key="e.id" class="border-b border-gray-100 hover:bg-gray-50">
+                                    <td class="px-2 py-2 sm:px-4 text-sm">
+                                        <Link :href="`/audio2/episode/${e.id}/transcript`" class="font-medium text-gray-800 hover:text-[#337ab7]">{{ e.title }}</Link>
+                                        <div v-if="e.aired_on || e.duration" class="text-xs text-gray-500 md:hidden">
+                                            {{ [e.aired_on ? formatDate(e.aired_on) : null, e.duration].filter(Boolean).join(' · ') }}
+                                        </div>
+                                    </td>
+                                    <td class="hidden px-2 py-2 sm:px-4 text-sm text-gray-600 md:table-cell">{{ formatDate(e.aired_on) }}</td>
+                                    <td class="hidden px-2 py-2 sm:px-4 text-sm text-gray-600 md:table-cell">{{ e.duration ?? '-' }}</td>
+                                    <td class="px-2 py-2 sm:px-4 text-sm">
+                                        <span v-if="e.segments_count > 0" class="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-green-800">
+                                            {{ e.segments_count }} segmen
+                                        </span>
+                                        <span v-else class="text-xs text-gray-500">Kosong</span>
+                                    </td>
                                     <td class="px-2 py-2 sm:px-4">
-                                        <div class="flex items-center gap-1">
+                                        <div class="flex items-center justify-end gap-1">
                                             <button
                                                 @click="openModal('edit', e)"
                                                 title="Edit episode"
@@ -323,20 +337,6 @@ const deleteCategory = (c: Category) => {
                                                 <Icon icon="mdi:text-box-outline" class="h-3 w-3" />
                                             </Link>
                                         </div>
-                                    </td>
-                                    <td class="px-2 py-2 sm:px-4 text-sm">
-                                        <Link :href="`/audio2/episode/${e.id}/transcript`" class="font-medium text-gray-800 hover:text-[#337ab7]">{{ e.title }}</Link>
-                                        <div v-if="e.aired_on || e.duration" class="text-xs text-gray-500 md:hidden">
-                                            {{ [e.aired_on ? formatDate(e.aired_on) : null, e.duration].filter(Boolean).join(' · ') }}
-                                        </div>
-                                    </td>
-                                    <td class="hidden px-2 py-2 sm:px-4 text-sm text-gray-600 md:table-cell">{{ formatDate(e.aired_on) }}</td>
-                                    <td class="hidden px-2 py-2 sm:px-4 text-sm text-gray-600 md:table-cell">{{ e.duration ?? '-' }}</td>
-                                    <td class="px-2 py-2 sm:px-4 text-sm">
-                                        <span v-if="e.segments_count > 0" class="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-green-800">
-                                            {{ e.segments_count }} segmen
-                                        </span>
-                                        <span v-else class="text-xs text-gray-500">Kosong</span>
                                     </td>
                                 </tr>
                             </tbody>
