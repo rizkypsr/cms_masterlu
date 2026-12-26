@@ -60,6 +60,9 @@ class Audio2Controller extends Controller
                 ->where('audio2_category_id', $category->id)
                 ->when($year, fn ($q) => $q->where('year', $year), fn ($q) => $q->whereNull('year'))
                 ->withCount('segments')
+                ->addSelect(['last_caller' => Audio2Segment::query()->select('caller')
+                    ->whereColumn('audio2_id', 'audio2.id')
+                    ->orderByDesc('seq')->orderByDesc('id')->limit(1)])
                 ->orderBy('month')->orderByRaw('aired_on is null')->orderBy('aired_on')->orderBy('seq')->orderBy('id')
                 ->get(['id', 'audio2_category_id', 'title', 'url', 'duration', 'year', 'month', 'aired_on', 'seq'])
             : collect();

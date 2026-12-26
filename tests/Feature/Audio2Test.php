@@ -302,16 +302,18 @@ it('lists episodes without a year under their own tab', function () {
 it('renders the index and transcript pages', function () {
     $episode = audio2Episode();
     Audio2Segment::create(['audio2_id' => $episode->id, 'caller' => 0, 'seq' => 1, 'title' => 'A']);
+    Audio2Segment::create(['audio2_id' => $episode->id, 'caller' => 2, 'seq' => 2, 'title' => 'B']);
 
     $this->get("/audio2?category={$episode->audio2_category_id}")
         ->assertOk()
         ->assertInertia(fn ($page) => $page->component('Audio2/Index', false)
             ->where('selectedYear', 2011)
-            ->where('episodes.0.segments_count', 1));
+            ->where('episodes.0.segments_count', 2)
+            ->where('episodes.0.last_caller', 2));
 
     $this->get("/audio2/episode/{$episode->id}/transcript")
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->component('Audio2/Transcript', false)->has('segments', 1));
+        ->assertInertia(fn ($page) => $page->component('Audio2/Transcript', false)->has('segments', 2));
 });
 
 it('parses a transcript that starts without an opening segment', function () {

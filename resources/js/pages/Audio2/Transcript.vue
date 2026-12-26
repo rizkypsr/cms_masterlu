@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import axios from 'axios';
 import { computed, ref, watch } from 'vue';
+import Audio2FullTextDialog from '@/components/Audio2FullTextDialog.vue';
 import TiptapEditor from '@/components/TiptapEditor.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -26,14 +26,6 @@ interface Episode {
     year: number | null;
     audio2_category_id: number;
     category: { id: number; title: string } | null;
-}
-
-interface PreviewSegment {
-    caller: number;
-    code: string;
-    time: string;
-    title: string;
-    excerpt: string;
 }
 
 const props = defineProps<{
@@ -171,15 +163,15 @@ const toggleSelectAll = () => {
 };
 
 // Modals
-type ModalType = 'full' | 'add' | 'edit' | 'delete' | 'bulk-delete' | 'delete-all';
+type ModalType = 'add' | 'edit' | 'delete' | 'bulk-delete' | 'delete-all';
+const fullOpen = ref(false);
 const modalOpen = ref(false);
-const modalType = ref<ModalType>('full');
+const modalType = ref<ModalType>('add');
 const selected = ref<Segment | null>(null);
 
 const modalTitle = computed(
     () =>
         ({
-            full: 'Input Semua (Teks Full)',
             add: 'Tambah Satuan',
             edit: 'Edit Segmen',
             delete: 'Hapus Segmen',
@@ -187,46 +179,6 @@ const modalTitle = computed(
             'delete-all': 'Hapus Semua',
         })[modalType.value],
 );
-
-// Full text input with preview
-const fullForm = useForm({ text: '' });
-const preview = ref<PreviewSegment[] | null>(null);
-const previewLoading = ref(false);
-const previewError = ref('');
-
-watch(
-    () => fullForm.text,
-    () => {
-        preview.value = null;
-    },
-);
-
-const runPreview = async () => {
-    previewLoading.value = true;
-    previewError.value = '';
-    try {
-        const { data } = await axios.post('/audio2/transcript/preview', {
-            text: fullForm.text,
-            start_caller: rows.value.at(-1)?.caller ?? 0,
-        });
-        preview.value = data.segments;
-    } catch {
-        previewError.value = 'Pratinjau gagal. Pastikan teks tidak kosong.';
-    } finally {
-        previewLoading.value = false;
-    }
-};
-
-const saveFull = () => {
-    fullForm.post(`/audio2/episode/${props.episode.id}/transcript`, {
-        preserveScroll: true,
-        onSuccess: () => {
-            modalOpen.value = false;
-            fullForm.reset();
-            preview.value = null;
-        },
-    });
-};
 
 // Single segment form
 const segmentForm = useForm({
@@ -247,7 +199,6 @@ const openModal = (type: ModalType, segment?: Segment) => {
     modalType.value = type;
     selected.value = segment ?? null;
     segmentForm.clearErrors();
-    fullForm.clearErrors();
 
     if (type === 'add') {
         segmentForm.reset();
@@ -259,9 +210,6 @@ const openModal = (type: ModalType, segment?: Segment) => {
         segmentForm.time = formatTime(segment.timestamp);
         segmentForm.title = segment.title ?? '';
         segmentForm.content = segment.content ?? '';
-    } else if (type === 'full') {
-        preview.value = null;
-        previewError.value = '';
     }
     modalOpen.value = true;
 };
@@ -314,7 +262,7 @@ const backHref = computed(() => `/audio2?category=${props.episode.audio2_categor
                         </span>
                     </div>
                     <div class="flex shrink-0 flex-wrap items-center gap-2">
-                        <Button @click="openModal('full')" class="bg-[#337ab7] hover:bg-[#286090]" size="sm" title="Input Semua (Teks Full)">
+                        <Button @click="fullOpen = true" class="bg-[#337ab7] hover:bg-[#286090]" size="sm" title="Input Semua (Teks Full)">
                             <Icon icon="mdi:text-box-plus-outline" class="h-4 w-4 lg:mr-1" />
                             <span class="hidden lg:inline">Input Semua (Teks Full)</span>
                         </Button>
@@ -443,99 +391,20 @@ const backHref = computed(() => `/audio2?category=${props.episode.audio2_categor
             </div>
         </div>
 
+        <Audio2FullTextDialog v-model:open="fullOpen" :episode="episode" :last-caller="lastCaller" />
+
         <Dialog :open="modalOpen" @update:open="modalOpen = $event">
             <DialogContent
                 class="top-[5%] flex max-h-[90vh] translate-y-0 flex-col p-0"
-                :class="modalType === 'full' ? 'sm:max-w-6xl' : modalType === 'add' || modalType === 'edit' ? 'sm:max-w-2xl' : 'sm:max-w-md'"
+                :class="modalType === 'add' || modalType === 'edit' ? 'sm:max-w-2xl' : 'sm:max-w-md'"
             >
                 <DialogHeader class="px-6 pt-6 pb-0">
-                    <div class="flex flex-wrap items-center justify-between gap-3 pr-8">
-                        <DialogTitle>{{ modalTitle }}</DialogTitle>
-                        <!-- Full input: actions sit up top so they stay next to the text, not below a long paste -->
-                        <div v-if="modalType === 'full'" class="flex items-center gap-2">
-                            <Button type="button" variant="outline" size="sm" @click="modalOpen = false">Batal</Button>
-                            <Button
-                                type="button"
-                                size="sm"
-                                @click="saveFull"
-                                :disabled="!preview || preview.length === 0 || fullForm.processing"
-                                class="bg-[#5cb85c] hover:bg-[#4cae4c]"
-                            >
-                                Simpan {{ preview?.length ?? 0 }} Segmen
-                            </Button>
-                        </div>
-                    </div>
+                    <DialogTitle>{{ modalTitle }}</DialogTitle>
                 </DialogHeader>
 
                 <div class="flex-1 overflow-y-auto px-6 py-4">
-                    <!-- Full text -->
-                    <div v-if="modalType === 'full'" class="grid gap-4 lg:grid-cols-5">
-                        <div class="flex flex-col gap-2 lg:col-span-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <label class="text-sm font-medium text-gray-700">1. Tempel teks full</label>
-                                <Button
-                                    type="button"
-                                    size="sm"
-                                    @click="runPreview"
-                                    :disabled="!fullForm.text.trim() || previewLoading"
-                                    class="bg-[#337ab7] hover:bg-[#286090]"
-                                >
-                                    {{ previewLoading ? 'Memproses...' : 'Pratinjau' }}
-                                </Button>
-                            </div>
-                            <p class="text-xs text-gray-500">
-                                Format: baris kode + waktu (contoh <code>{{ episode.title }} 01:09</code>), baris [judul], lalu isi. Baris
-                                <code>Penelepon N.</code> memulai kelompok penelepon. Segmen ditambahkan di akhir daftar; tanpa baris penelepon, segmen ikut kelompok terakhir.
-                            </p>
-                            <textarea
-                                v-model="fullForm.text"
-                                rows="18"
-                                class="w-full rounded-md border border-gray-300 p-3 font-mono text-xs leading-relaxed"
-                                :placeholder="`${episode.title} 00:00\n[Kata pembuka]\n\nMaster: ...\n\nPenelepon 1.\n\n${episode.title} 01:09\n[Judul]\n\nPenelepon: ...`"
-                            ></textarea>
-                            <p v-if="fullForm.errors.text" class="text-sm text-red-500">{{ fullForm.errors.text }}</p>
-                        </div>
-                        <div class="flex min-w-0 flex-col gap-2 lg:col-span-3">
-                            <div class="flex items-center gap-2">
-                                <span class="text-sm font-medium text-gray-700">2. Pratinjau hasil pemecahan</span>
-                                <span v-if="preview" class="rounded bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700">
-                                    {{ preview.length }} segmen · {{ new Set(preview.filter((p) => p.caller > 0).map((p) => p.caller)).size }} penelepon
-                                </span>
-                            </div>
-                            <p v-if="previewError" class="text-sm text-red-500">{{ previewError }}</p>
-                            <div class="overflow-auto rounded border border-gray-200">
-                                <table class="w-full text-sm">
-                                    <thead class="bg-gray-50 text-left text-xs font-medium text-gray-600">
-                                        <tr>
-                                            <th class="px-2 py-2">Penelepon</th>
-                                            <th class="px-2 py-2">Kode</th>
-                                            <th class="px-2 py-2">Waktu</th>
-                                            <th class="min-w-[12rem] px-2 py-2">Judul</th>
-                                            <th class="px-2 py-2">Isi (awal)</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        <tr v-for="(p, i) in preview ?? []" :key="i" class="border-t border-gray-100 align-top">
-                                            <td class="px-2 py-1.5 font-medium whitespace-nowrap">{{ callerLabel(p.caller) }}</td>
-                                            <td class="px-2 py-1.5 whitespace-nowrap text-gray-600">{{ p.code }}</td>
-                                            <td class="px-2 py-1.5 tabular-nums">{{ p.time }}</td>
-                                            <td class="px-2 py-1.5">{{ p.title || '-' }}</td>
-                                            <td class="max-w-[14rem] truncate px-2 py-1.5 text-gray-500">{{ p.excerpt || '-' }}</td>
-                                        </tr>
-                                        <tr v-if="!preview">
-                                            <td colspan="5" class="px-2 py-8 text-center text-gray-500">Tempel teks lalu klik Pratinjau.</td>
-                                        </tr>
-                                        <tr v-else-if="preview.length === 0">
-                                            <td colspan="5" class="px-2 py-8 text-center text-red-500">Tidak ada segmen terbaca. Periksa baris kode + waktu.</td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-
                     <!-- Single segment -->
-                    <form v-else-if="modalType === 'add' || modalType === 'edit'" @submit.prevent="saveSegment" class="space-y-3">
+                    <form v-if="modalType === 'add' || modalType === 'edit'" @submit.prevent="saveSegment" class="space-y-3">
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                             <div>
                                 <label class="mb-1 block text-sm font-medium text-gray-700">Kelompok</label>
@@ -573,7 +442,7 @@ const backHref = computed(() => `/audio2?category=${props.episode.audio2_categor
                     </p>
                 </div>
 
-                <div v-if="modalType !== 'full'" class="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
+                <div class="flex justify-end gap-2 border-t border-gray-200 px-6 py-4">
                     <Button type="button" variant="outline" @click="modalOpen = false">Batal</Button>
                     <Button
                         v-if="modalType === 'add' || modalType === 'edit'"

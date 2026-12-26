@@ -2,6 +2,7 @@
 import { Icon } from '@iconify/vue';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import Audio2FullTextDialog from '@/components/Audio2FullTextDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -24,6 +25,7 @@ interface Episode {
     aired_on: string | null;
     seq: number;
     segments_count: number;
+    last_caller: number | null;
 }
 
 const props = defineProps<{
@@ -138,6 +140,29 @@ const destroy = () => {
     router.delete(`/audio2/episode/${selected.value.id}`, {
         preserveScroll: true,
         onSuccess: () => (modalOpen.value = false),
+    });
+};
+
+// Transcript shortcuts, same as on the transcript page
+const fullOpen = ref(false);
+const clearOpen = ref(false);
+const transcriptEpisode = ref<Episode | null>(null);
+
+const openFull = (episode: Episode) => {
+    transcriptEpisode.value = episode;
+    fullOpen.value = true;
+};
+
+const openClear = (episode: Episode) => {
+    transcriptEpisode.value = episode;
+    clearOpen.value = true;
+};
+
+const clearTranscript = () => {
+    if (!transcriptEpisode.value) return;
+    router.delete(`/audio2/episode/${transcriptEpisode.value.id}/segment`, {
+        preserveScroll: true,
+        onSuccess: () => (clearOpen.value = false),
     });
 };
 
@@ -314,7 +339,7 @@ const deleteCategory = (c: Category) => {
                                         <span v-else class="text-xs text-gray-500">Kosong</span>
                                     </td>
                                     <td class="px-2 py-2 sm:px-4">
-                                        <div class="flex items-center justify-end gap-1">
+                                        <div class="ml-auto grid w-max grid-cols-3 gap-1 sm:flex sm:items-center">
                                             <button
                                                 @click="openModal('edit', e)"
                                                 title="Edit episode"
@@ -336,6 +361,21 @@ const deleteCategory = (c: Category) => {
                                             >
                                                 <Icon icon="mdi:text-box-outline" class="h-3 w-3" />
                                             </Link>
+                                            <button
+                                                @click="openFull(e)"
+                                                title="Input semua transkrip (teks full)"
+                                                class="flex h-6 w-6 items-center justify-center rounded bg-[#5cb85c] text-white hover:bg-[#4cae4c]"
+                                            >
+                                                <Icon icon="mdi:text-box-plus-outline" class="h-3 w-3" />
+                                            </button>
+                                            <button
+                                                @click="openClear(e)"
+                                                :disabled="e.segments_count === 0"
+                                                :title="e.segments_count === 0 ? 'Transkrip masih kosong' : 'Hapus semua transkrip'"
+                                                class="flex h-6 w-6 items-center justify-center rounded bg-[#d9534f] text-white hover:bg-[#d43f3a] disabled:cursor-not-allowed disabled:opacity-40"
+                                            >
+                                                <Icon icon="mdi:delete-sweep" class="h-3 w-3" />
+                                            </button>
                                         </div>
                                     </td>
                                 </tr>
@@ -421,6 +461,24 @@ const deleteCategory = (c: Category) => {
                         </Button>
                     </div>
                 </form>
+            </DialogContent>
+        </Dialog>
+
+        <Audio2FullTextDialog v-model:open="fullOpen" :episode="transcriptEpisode" :last-caller="transcriptEpisode?.last_caller ?? 0" />
+
+        <Dialog v-model:open="clearOpen">
+            <DialogContent class="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Hapus Semua Transkrip</DialogTitle>
+                </DialogHeader>
+                <p class="text-sm text-gray-600">
+                    Hapus <strong>semua {{ transcriptEpisode?.segments_count }} segmen</strong> transkrip episode {{ transcriptEpisode?.title }}? Episodenya tetap ada, tetapi transkrip
+                    yang dihapus tidak bisa dikembalikan.
+                </p>
+                <div class="flex justify-end gap-2">
+                    <Button variant="outline" @click="clearOpen = false">Batal</Button>
+                    <Button class="bg-[#d9534f] hover:bg-[#d43f3a]" @click="clearTranscript">Hapus Semua</Button>
+                </div>
             </DialogContent>
         </Dialog>
 
