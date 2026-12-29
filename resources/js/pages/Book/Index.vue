@@ -2,6 +2,9 @@
 import { Icon } from '@iconify/vue';
 import { Head, usePage, useForm, router } from '@inertiajs/vue3';
 import { ref, computed, onMounted } from 'vue';
+import ChapterActions from '@/components/ChapterActions.vue';
+import ChapterContentDialog from '@/components/ChapterContentDialog.vue';
+import ChapterImagesDialog from '@/components/ChapterImagesDialog.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -63,6 +66,9 @@ const props = defineProps<{
     chapters?: BookChapter[];
     selectedBook?: Book | null;
     videoCategories: any[];
+    /** Pages and pictures per chapter id; chapters without any are left out. */
+    contentCounts: Record<number, number>;
+    imageCounts: Record<number, number>;
 }>();
 
 const page = usePage();
@@ -455,6 +461,21 @@ const navigateToContent = (chapterId: number) => {
     window.open(`/book/chapter/${chapterId}/content`, '_blank');
 };
 
+// Article and picture dialogs
+const dialogChapter = ref<BookChapter | null>(null);
+const contentDialogOpen = ref(false);
+const imagesDialogOpen = ref(false);
+
+const openContentDialog = (chapter: BookChapter) => {
+    dialogChapter.value = chapter;
+    contentDialogOpen.value = true;
+};
+
+const openImagesDialog = (chapter: BookChapter) => {
+    dialogChapter.value = chapter;
+    imagesDialogOpen.value = true;
+};
+
 // Video modal states
 const videoModalOpen = ref(false);
 const selectedChapterForVideo = ref<BookChapter | null>(null);
@@ -782,29 +803,18 @@ const saveLeftPanelScroll = () => {
                                                     @click="navigateToContent(grandchild.id)"
                                                 >
                                                     <span class="text-sm text-gray-600">{{ grandchild.title }}</span>
-                                                    <div class="flex items-center gap-1" @click.stop>
-                                                        <button
-                                                            @click="openVideoModal(grandchild)"
-                                                            class="flex h-7 w-7 items-center justify-center rounded bg-[#9b59b6] text-white hover:bg-[#8e44ad]"
-                                                            :title="videoButtonTitle(grandchild)"
-                                                        >
-                                                            <Icon :icon="grandchild.youtube_url ? 'mdi:youtube' : grandchild.video_category_id ? 'mdi:video' : 'mdi:video-outline'" class="h-4 w-4" />
-                                                        </button>
-                                                        <button
-                                                            @click="openChapterModal('edit', undefined, grandchild)"
-                                                            class="flex h-7 w-7 items-center justify-center rounded bg-[#f0ad4e] text-white hover:bg-[#eea236]"
-                                                            title="Edit"
-                                                        >
-                                                            <Icon icon="mdi:pencil" class="h-4 w-4" />
-                                                        </button>
-                                                        <button
-                                                            @click="openChapterModal('delete', undefined, grandchild)"
-                                                            class="flex h-7 w-7 items-center justify-center rounded bg-[#d9534f] text-white hover:bg-[#d43f3a]"
-                                                            title="Delete"
-                                                        >
-                                                            <Icon icon="mdi:delete" class="h-4 w-4" />
-                                                        </button>
-                                                    </div>
+                                                    <ChapterActions
+                                                        :content-count="contentCounts[grandchild.id] ?? 0"
+                                                        :image-count="imageCounts[grandchild.id] ?? 0"
+                                                        :video-icon="grandchild.youtube_url ? 'mdi:youtube' : grandchild.video_category_id ? 'mdi:video' : 'mdi:video-outline'"
+                                                        :video-title="videoButtonTitle(grandchild)"
+                                                        @click.stop
+                                                        @content="openContentDialog(grandchild)"
+                                                        @images="openImagesDialog(grandchild)"
+                                                        @video="openVideoModal(grandchild)"
+                                                        @edit="openChapterModal('edit', undefined, grandchild)"
+                                                        @delete="openChapterModal('delete', undefined, grandchild)"
+                                                    />
                                                 </div>
                                             </div>
                                         </Card>
@@ -816,29 +826,18 @@ const saveLeftPanelScroll = () => {
                                             @click="navigateToContent(child.id)"
                                         >
                                             <span class="text-sm text-gray-600">{{ child.title }}</span>
-                                            <div class="flex items-center gap-1" @click.stop>
-                                                <button
-                                                    @click="openVideoModal(child)"
-                                                    class="flex h-7 w-7 items-center justify-center rounded bg-[#9b59b6] text-white hover:bg-[#8e44ad]"
-                                                    :title="videoButtonTitle(child)"
-                                                >
-                                                    <Icon :icon="child.youtube_url ? 'mdi:youtube' : child.video_category_id ? 'mdi:video' : 'mdi:video-outline'" class="h-4 w-4" />
-                                                </button>
-                                                <button
-                                                    @click="openChapterModal('edit', undefined, child)"
-                                                    class="flex h-7 w-7 items-center justify-center rounded bg-[#f0ad4e] text-white hover:bg-[#eea236]"
-                                                    title="Edit"
-                                                >
-                                                    <Icon icon="mdi:pencil" class="h-4 w-4" />
-                                                </button>
-                                                <button
-                                                    @click="openChapterModal('delete', undefined, child)"
-                                                    class="flex h-7 w-7 items-center justify-center rounded bg-[#d9534f] text-white hover:bg-[#d43f3a]"
-                                                    title="Delete"
-                                                >
-                                                    <Icon icon="mdi:delete" class="h-4 w-4" />
-                                                </button>
-                                            </div>
+                                            <ChapterActions
+                                                :content-count="contentCounts[child.id] ?? 0"
+                                                :image-count="imageCounts[child.id] ?? 0"
+                                                :video-icon="child.youtube_url ? 'mdi:youtube' : child.video_category_id ? 'mdi:video' : 'mdi:video-outline'"
+                                                :video-title="videoButtonTitle(child)"
+                                                @click.stop
+                                                @content="openContentDialog(child)"
+                                                @images="openImagesDialog(child)"
+                                                @video="openVideoModal(child)"
+                                                @edit="openChapterModal('edit', undefined, child)"
+                                                @delete="openChapterModal('delete', undefined, child)"
+                                            />
                                         </div>
                                     </template>
                                 </div>
@@ -1286,5 +1285,8 @@ const saveLeftPanelScroll = () => {
                 </div>
             </DialogContent>
         </Dialog>
+
+        <ChapterContentDialog v-model:open="contentDialogOpen" base-url="/book" :chapter="dialogChapter" />
+        <ChapterImagesDialog v-model:open="imagesDialogOpen" owner-type="book" :content-url="`/book/chapter/${dialogChapter?.id}/content`" :chapter="dialogChapter" />
     </DashboardLayout>
 </template>

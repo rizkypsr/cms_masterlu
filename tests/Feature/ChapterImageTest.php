@@ -280,6 +280,48 @@ it('shows each chapter only its own pictures', function (string $owner, string $
     ['topics2', '/topic2/chapter/1/content', 'Topic2/Content'],
 ]);
 
+it('gives the chapter list the pages and pictures of a chapter as JSON', function (string $owner, string $url, string $table, string $key) {
+    ($this->addImage)($owner, 1);
+    ($this->addImage)($owner, 2);
+    DB::table($table)->insert([[$key => 1, 'content' => 'dua', 'page' => 2], [$key => 1, 'content' => 'satu', 'page' => 1], [$key => 2, 'content' => 'lain', 'page' => 1]]);
+    Schema::create('book_audio', fn (Blueprint $t) => $t->integer('book_content_id'));
+
+    $this->getJson($url)
+        ->assertOk()
+        ->assertJsonPath('contents.*.content', ['satu', 'dua'])
+        ->assertJsonPath('images.*.chapter_id', [1]);
+})->with([
+    ['book', '/book/chapter/1/content', 'book_contents', 'book_chapters_id'],
+    ['topics2', '/topic2/chapter/1/content', 'topics2_contents', 'topics2_chapters_id'],
+]);
+
+it('counts pages and pictures per chapter on the chapter list', function (string $owner, string $url, string $table, string $key) {
+    Schema::table('category', function (Blueprint $t) {
+        $t->integer('parent_id')->nullable();
+        $t->string('type')->nullable();
+        $t->integer('seq')->default(0);
+    });
+    Schema::table($owner, fn (Blueprint $t) => $t->integer('seq')->default(0));
+    Schema::table($owner === 'book' ? 'book_chapters' : 'topics2_chapters', fn (Blueprint $t) => $t->integer('video_category_id')->nullable());
+    Schema::create('video_category', function (Blueprint $t) {
+        $t->id();
+        $t->integer('parent_id')->nullable();
+        $t->integer('seq')->default(0);
+    });
+    foreach ([3, 3, 4, 5] as $chapter) {
+        ($this->addImage)($owner, $chapter);
+    }
+    ($this->addImage)($owner === 'book' ? 'topics2' : 'book', 4);
+    DB::table($table)->insert([[$key => 3, 'page' => 1], [$key => 3, 'page' => 2], [$key => 5, 'page' => 1]]);
+
+    $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('contentCounts', fn ($counts) => $counts->all() == [3 => 2])
+        ->where('imageCounts', fn ($counts) => $counts->all() == [3 => 2, 4 => 1]));
+})->with([
+    ['book', '/book/1', 'book_contents', 'book_chapters_id'],
+    ['topics2', '/topic2/1', 'topics2_contents', 'topics2_chapters_id'],
+]);
+
 it('deletes pictures together with their chapter, book, topic or category', function (string $owner, string $url, array $left) {
     $other = $owner === 'book' ? 'topics2' : 'book';
     foreach ([1, 2, 3, 4, 5] as $chapter) {

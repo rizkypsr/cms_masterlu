@@ -27,6 +27,8 @@ const props = defineProps<{
     images: ChapterImage[];
 }>();
 
+const emit = defineEmits<{ busy: [value: boolean] }>();
+
 const images = ref<ChapterImage[]>([...props.images]);
 watch(
     () => props.images,
@@ -121,6 +123,7 @@ const dismiss = (upload: Upload) => (uploads.value = uploads.value.filter((u) =>
 const saving = ref(false);
 // Uploads replace the list when they finish, so the order is locked meanwhile.
 const locked = computed(() => saving.value || uploading.value);
+watch(locked, (value) => emit('busy', value));
 const dragIndex = ref<number | null>(null);
 const dropIndex = ref<number | null>(null);
 

@@ -7,6 +7,7 @@ use App\Models\ChapterImage;
 use App\Models\Topic2;
 use App\Models\Topic2Chapter;
 use App\Models\Topic2Content;
+use App\Models\VideoCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -34,6 +35,7 @@ class Topic2Controller extends Controller
         }
 
         $chapters = [];
+        $chapterIds = collect();
         $selectedTopic2 = null;
 
         if ($topic2) {
@@ -49,10 +51,12 @@ class Topic2Controller extends Controller
                 }, 'videoCategory'])
                 ->orderBy('seq')
                 ->get();
+
+            $chapterIds = Topic2Chapter::where('topics2_id', $topic2->id)->pluck('id');
         }
 
         // Get video categories for modal
-        $videoCategories = \App\Models\VideoCategory::whereNotNull('parent_id')
+        $videoCategories = VideoCategory::whereNotNull('parent_id')
             ->orderBy('parent_id')
             ->orderBy('seq')
             ->get();
@@ -63,10 +67,14 @@ class Topic2Controller extends Controller
             'chapters' => $chapters,
             'selectedTopic2' => $selectedTopic2,
             'videoCategories' => $videoCategories,
+            'contentCounts' => Topic2Content::whereIn('topics2_chapters_id', $chapterIds)
+                ->groupBy('topics2_chapters_id')->selectRaw('topics2_chapters_id, count(*) as total')->pluck('total', 'topics2_chapters_id'),
+            'imageCounts' => ChapterImage::where('owner_type', 'topics2')->whereIn('chapter_id', $chapterIds)
+                ->groupBy('chapter_id')->selectRaw('chapter_id, count(*) as total')->pluck('total', 'chapter_id'),
         ]);
     }
 
-    public function showContent(Topic2Chapter $chapter)
+    public function showContent(Request $request, Topic2Chapter $chapter)
     {
         $chapter->load(['topic2', 'parent']);
 
@@ -74,10 +82,17 @@ class Topic2Controller extends Controller
             ->orderBy('page')
             ->get();
 
+        $images = ChapterImage::ofChapter('topics2', $chapter->id)->get();
+
+        // The dialogs on the chapter list load the same data without leaving the page.
+        if ($request->wantsJson()) {
+            return response()->json(['contents' => $contents, 'images' => $images]);
+        }
+
         return Inertia::render('Topic2/Content', [
             'chapter' => $chapter,
             'contents' => $contents,
-            'images' => ChapterImage::ofChapter('topics2', $chapter->id)->get(),
+            'images' => $images,
         ]);
     }
 
@@ -596,7 +611,7 @@ class Topic2Controller extends Controller
     // Get available video categories for modal
     public function getVideoCategories()
     {
-        $videoCategories = \App\Models\VideoCategory::whereNotNull('parent_id')
+        $videoCategories = VideoCategory::whereNotNull('parent_id')
             ->orderBy('parent_id')
             ->orderBy('seq')
             ->get();

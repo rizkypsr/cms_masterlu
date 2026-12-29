@@ -8,6 +8,7 @@ use App\Models\BookChapter;
 use App\Models\BookContent;
 use App\Models\Category;
 use App\Models\ChapterImage;
+use App\Models\VideoCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -35,6 +36,7 @@ class BookCategoryController extends Controller
         }
 
         $chapters = [];
+        $chapterIds = collect();
         $selectedBook = null;
 
         if ($book) {
@@ -50,10 +52,12 @@ class BookCategoryController extends Controller
                 }, 'videoCategory'])
                 ->orderBy('seq')
                 ->get();
+
+            $chapterIds = BookChapter::where('book_id', $book->id)->pluck('id');
         }
 
         // Get video categories for modal
-        $videoCategories = \App\Models\VideoCategory::whereNotNull('parent_id')
+        $videoCategories = VideoCategory::whereNotNull('parent_id')
             ->orderBy('parent_id')
             ->orderBy('seq')
             ->get();
@@ -64,6 +68,10 @@ class BookCategoryController extends Controller
             'chapters' => $chapters,
             'selectedBook' => $selectedBook,
             'videoCategories' => $videoCategories,
+            'contentCounts' => BookContent::whereIn('book_chapters_id', $chapterIds)
+                ->groupBy('book_chapters_id')->selectRaw('book_chapters_id, count(*) as total')->pluck('total', 'book_chapters_id'),
+            'imageCounts' => ChapterImage::where('owner_type', 'book')->whereIn('chapter_id', $chapterIds)
+                ->groupBy('chapter_id')->selectRaw('chapter_id, count(*) as total')->pluck('total', 'chapter_id'),
         ]);
     }
 
@@ -85,7 +93,7 @@ class BookCategoryController extends Controller
         ]);
     }
 
-    public function showContent(BookChapter $chapter)
+    public function showContent(Request $request, BookChapter $chapter)
     {
         $chapter->load(['book', 'parent']);
 
@@ -94,10 +102,17 @@ class BookCategoryController extends Controller
             ->orderBy('page')
             ->get();
 
+        $images = ChapterImage::ofChapter('book', $chapter->id)->get();
+
+        // The dialogs on the chapter list load the same data without leaving the page.
+        if ($request->wantsJson()) {
+            return response()->json(['contents' => $contents, 'images' => $images]);
+        }
+
         return Inertia::render('Book/Content', [
             'chapter' => $chapter,
             'contents' => $contents,
-            'images' => ChapterImage::ofChapter('book', $chapter->id)->get(),
+            'images' => $images,
         ]);
     }
 
@@ -748,7 +763,7 @@ class BookCategoryController extends Controller
     // Get available video categories for modal
     public function getVideoCategories()
     {
-        $videoCategories = \App\Models\VideoCategory::whereNotNull('parent_id')
+        $videoCategories = VideoCategory::whereNotNull('parent_id')
             ->orderBy('parent_id')
             ->orderBy('seq')
             ->get();
