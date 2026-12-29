@@ -5,6 +5,7 @@ import { ref, computed, onMounted } from 'vue';
 import ChapterActions from '@/components/ChapterActions.vue';
 import ChapterContentDialog from '@/components/ChapterContentDialog.vue';
 import ChapterImagesDialog from '@/components/ChapterImagesDialog.vue';
+import ChapterStatus from '@/components/ChapterStatus.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -69,7 +70,16 @@ const props = defineProps<{
     /** Pages and pictures per chapter id; chapters without any are left out. */
     contentCounts: Record<number, number>;
     imageCounts: Record<number, number>;
+    /** Chapters without any page per book id; complete ones are left out. */
+    emptyCounts: Record<number, number>;
 }>();
+
+const onlyEmpty = ref(false);
+const emptyCount = computed(() => props.emptyCounts[props.selectedBook?.id ?? 0] ?? 0);
+
+/** Hides rows instead of filtering the list, because the chapter forms read positions from the full list. */
+const isShown = (chapter: BookChapter): boolean =>
+    !onlyEmpty.value || (chapter.have_child === 0 ? !props.contentCounts[chapter.id] : !!chapter.children?.some(isShown));
 
 const page = usePage();
 const user = page.props.auth?.user;
@@ -663,7 +673,12 @@ const saveLeftPanelScroll = () => {
                                         :class="{ 'bg-blue-50 ring-2 ring-blue-200': props.selectedBook?.id === book.id }"
                                         @click="router.visit(`/book/${book.id}`, { preserveScroll: true })"
                                     >
-                                        <span class="text-sm text-gray-600">{{ book.title }}</span>
+                                        <div class="min-w-0 pr-2">
+                                            <span class="text-sm text-gray-600">{{ book.title }}</span>
+                                            <span v-if="emptyCounts[book.id]" class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-red-800">
+                                                {{ emptyCounts[book.id] }} bab kosong
+                                            </span>
+                                        </div>
                                         <div class="flex items-center gap-1" @click.stop>
                                             <button
                                                 @click="router.visit(`/book/${book.id}`, { preserveScroll: true })"
@@ -712,12 +727,21 @@ const saveLeftPanelScroll = () => {
                         </button>
                     </div>
 
+                    <div v-if="props.chapters?.length" class="flex items-center justify-end border-b border-gray-200 bg-white px-4 py-2">
+                        <label class="flex items-center gap-2 text-sm text-gray-600">
+                            <input v-model="onlyEmpty" type="checkbox" class="h-4 w-4 rounded border-gray-300" />
+                            Hanya yang isinya kosong ({{ emptyCount }})
+                        </label>
+                    </div>
+
                     <!-- Chapter List -->
                     <div class="flex-1 space-y-4 overflow-y-auto bg-white p-4">
+                        <p v-if="onlyEmpty && emptyCount === 0" class="py-8 text-center text-gray-500">Semua bab sudah ada isinya.</p>
                         <template v-if="props.chapters?.length">
                             <Card
                                 v-for="chapter in props.chapters"
                                 :key="chapter.id"
+                                v-show="isShown(chapter)"
                                 class="overflow-hidden rounded-none border-t-4 border-t-[#f0ad4e] shadow-sm"
                             >
                                 <!-- Parent Chapter Header -->
@@ -765,7 +789,7 @@ const saveLeftPanelScroll = () => {
                                 <div v-if="chapter.children?.length" class="space-y-4 p-4">
                                     <template v-for="child in chapter.children" :key="child.id">
                                         <!-- Child with have_child = 1: Display as Card -->
-                                        <Card v-if="child.have_child === 1" class="overflow-hidden rounded-none border-t-4 border-t-[#5bc0de] shadow-sm">
+                                        <Card v-if="child.have_child === 1" v-show="isShown(child)" class="overflow-hidden rounded-none border-t-4 border-t-[#5bc0de] shadow-sm">
                                             <!-- Child Chapter Header -->
                                             <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
                                                 <span class="font-medium text-gray-700">{{ child.title }}</span>
@@ -799,10 +823,18 @@ const saveLeftPanelScroll = () => {
                                                 <div
                                                     v-for="grandchild in child.children"
                                                     :key="grandchild.id"
+                                                    v-show="isShown(grandchild)"
                                                     class="flex items-center justify-between border-b border-gray-100 px-4 py-2 last:border-b-0 cursor-pointer hover:bg-gray-50"
                                                     @click="navigateToContent(grandchild.id)"
                                                 >
-                                                    <span class="text-sm text-gray-600">{{ grandchild.title }}</span>
+                                                    <div class="min-w-0">
+                                                        <span class="text-sm text-gray-600">{{ grandchild.title }}</span>
+                                                        <ChapterStatus
+                                                            :content-count="contentCounts[grandchild.id] ?? 0"
+                                                            :image-count="imageCounts[grandchild.id] ?? 0"
+                                                            :video="grandchild.youtube_url ? 'YouTube' : grandchild.video_category_id ? 'Video' : null"
+                                                        />
+                                                    </div>
                                                     <ChapterActions
                                                         :content-count="contentCounts[grandchild.id] ?? 0"
                                                         :image-count="imageCounts[grandchild.id] ?? 0"
@@ -822,10 +854,18 @@ const saveLeftPanelScroll = () => {
                                         <!-- Child with have_child = 0: Display as simple list item -->
                                         <div
                                             v-else
+                                            v-show="isShown(child)"
                                             class="flex items-center justify-between border-b border-gray-100 px-4 py-2 cursor-pointer hover:bg-gray-50"
                                             @click="navigateToContent(child.id)"
                                         >
-                                            <span class="text-sm text-gray-600">{{ child.title }}</span>
+                                            <div class="min-w-0">
+                                                <span class="text-sm text-gray-600">{{ child.title }}</span>
+                                                <ChapterStatus
+                                                    :content-count="contentCounts[child.id] ?? 0"
+                                                    :image-count="imageCounts[child.id] ?? 0"
+                                                    :video="child.youtube_url ? 'YouTube' : child.video_category_id ? 'Video' : null"
+                                                />
+                                            </div>
                                             <ChapterActions
                                                 :content-count="contentCounts[child.id] ?? 0"
                                                 :image-count="imageCounts[child.id] ?? 0"

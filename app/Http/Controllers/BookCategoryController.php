@@ -72,6 +72,12 @@ class BookCategoryController extends Controller
                 ->groupBy('book_chapters_id')->selectRaw('book_chapters_id, count(*) as total')->pluck('total', 'book_chapters_id'),
             'imageCounts' => ChapterImage::where('owner_type', 'book')->whereIn('chapter_id', $chapterIds)
                 ->groupBy('chapter_id')->selectRaw('chapter_id, count(*) as total')->pluck('total', 'chapter_id'),
+            // Chapters whose parent was deleted never show on the list, so they are not counted.
+            'emptyCounts' => BookChapter::where('have_child', 0)
+                ->where(fn ($query) => $query->whereNull('parent_id')
+                    ->orWhereHas('parent', fn ($parent) => $parent->whereNull('parent_id')->orWhereHas('parent')))
+                ->whereNotIn('id', BookContent::whereNotNull('book_chapters_id')->select('book_chapters_id'))
+                ->groupBy('book_id')->selectRaw('book_id, count(*) as total')->pluck('total', 'book_id'),
         ]);
     }
 

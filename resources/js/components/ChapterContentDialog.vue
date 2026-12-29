@@ -81,7 +81,7 @@ const backToList = () => {
 
 const save = () => {
     const options = {
-        only: ['contentCounts', 'errors'],
+        only: ['contentCounts', 'emptyCounts', 'errors'],
         preserveScroll: true,
         preserveState: true,
         onSuccess: () => {
@@ -95,7 +95,7 @@ const save = () => {
 
 const destroy = (content: Content) => {
     router.delete(`${props.baseUrl}/content/${content.id}`, {
-        only: ['contentCounts'],
+        only: ['contentCounts', 'emptyCounts'],
         preserveScroll: true,
         preserveState: true,
         onSuccess: () => {

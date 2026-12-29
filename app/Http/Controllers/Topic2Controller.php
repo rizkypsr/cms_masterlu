@@ -71,6 +71,12 @@ class Topic2Controller extends Controller
                 ->groupBy('topics2_chapters_id')->selectRaw('topics2_chapters_id, count(*) as total')->pluck('total', 'topics2_chapters_id'),
             'imageCounts' => ChapterImage::where('owner_type', 'topics2')->whereIn('chapter_id', $chapterIds)
                 ->groupBy('chapter_id')->selectRaw('chapter_id, count(*) as total')->pluck('total', 'chapter_id'),
+            // Chapters whose parent was deleted never show on the list, so they are not counted.
+            'emptyCounts' => Topic2Chapter::where('have_child', 0)
+                ->where(fn ($query) => $query->whereNull('parent_id')
+                    ->orWhereHas('parent', fn ($parent) => $parent->whereNull('parent_id')->orWhereHas('parent')))
+                ->whereNotIn('id', Topic2Content::whereNotNull('topics2_chapters_id')->select('topics2_chapters_id'))
+                ->groupBy('topics2_id')->selectRaw('topics2_id, count(*) as total')->pluck('total', 'topics2_id'),
         ]);
     }
 
