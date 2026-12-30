@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue';
 import { Head, usePage, useForm, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import StatusLabels, { type StatusLabel } from '@/components/StatusLabels.vue';
+import TopicAudioDialog from '@/components/TopicAudioDialog.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -63,6 +64,14 @@ const statusLabels = (category: TopicCategory): StatusLabel[] => {
     const count = props.contentCounts[category.id];
 
     return [count ? { text: `${count} audio`, state: 'filled' } : { text: 'Isi kosong', state: 'missing' }];
+};
+
+const audioDialogOpen = ref(false);
+const dialogChapter = ref<TopicCategory | null>(null);
+
+const openAudioDialog = (chapter: TopicCategory) => {
+    dialogChapter.value = chapter;
+    audioDialogOpen.value = true;
 };
 
 const page = usePage();
@@ -469,6 +478,15 @@ const navigateToDetail = (category: TopicCategory) => {
                                             <Icon icon="mdi:plus" class="h-4 w-4" />
                                         </button>
                                         <button
+                                            v-if="category.have_child === 0"
+                                            type="button"
+                                            @click="openAudioDialog(category)"
+                                            class="flex h-7 w-7 items-center justify-center rounded bg-[#337ab7] text-white hover:bg-[#286090]"
+                                            title="Isi audio"
+                                        >
+                                            <Icon icon="mdi:music-note-plus" class="h-4 w-4" />
+                                        </button>
+                                        <button
                                             @click="openCategoryModal('editCategory', category)"
                                             class="flex h-7 w-7 items-center justify-center rounded bg-[#f0ad4e] text-white hover:bg-[#eea236]"
                                             title="Edit Category"
@@ -499,6 +517,14 @@ const navigateToDetail = (category: TopicCategory) => {
                                             <StatusLabels :labels="statusLabels(child)" />
                                         </div>
                                         <div class="flex items-center gap-1" @click.stop>
+                                            <button
+                                                type="button"
+                                                @click="openAudioDialog(child)"
+                                                class="flex h-7 w-7 items-center justify-center rounded bg-[#337ab7] text-white hover:bg-[#286090]"
+                                                title="Isi audio"
+                                            >
+                                                <Icon icon="mdi:music-note-plus" class="h-4 w-4" />
+                                            </button>
                                             <button
                                                 @click="openCategoryModal('editChild', child)"
                                                 class="flex h-7 w-7 items-center justify-center rounded bg-[#f0ad4e] text-white hover:bg-[#eea236]"
@@ -630,5 +656,7 @@ const navigateToDetail = (category: TopicCategory) => {
                 </div>
             </DialogContent>
         </Dialog>
+
+        <TopicAudioDialog v-model:open="audioDialogOpen" :chapter="dialogChapter" />
     </DashboardLayout>
 </template>

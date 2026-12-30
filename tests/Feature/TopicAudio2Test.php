@@ -149,3 +149,16 @@ it('counts playable items and empty chapters on the topic list', function () {
         ->where('contentCounts', fn ($counts) => $counts->all() == [7 => 1, 9 => 1])
         ->where('emptyCounts', fn ($counts) => $counts->all() == [1 => 2]));
 });
+
+it('gives the topic list the items and the picker of a chapter as JSON', function () {
+    $this->post('/topic/category/7/content', ['id_header' => $this->segment->id])->assertSessionHasNoErrors();
+
+    $this->getJson('/topic/category/7/detail?json=1')->assertOk()
+        ->assertJsonPath('items.0.type', 'audio')
+        ->assertJsonPath('items.1.content.segment_id', $this->segment->id)
+        ->assertJsonCount(2, 'audio2Categories');
+
+    $this->getJson("/topic/category/7/detail?json=1&available=1&item_category={$this->totem->id}")->assertOk()
+        ->assertJsonPath('total', 1)
+        ->assertJsonPath('data.0.title', '[Kata pembuka]');
+});

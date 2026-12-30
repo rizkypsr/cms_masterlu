@@ -2,6 +2,7 @@
 import { Icon } from '@iconify/vue';
 import { Head, usePage, useForm, router } from '@inertiajs/vue3';
 import { ref, computed, onMounted } from 'vue';
+import ChapterContentDialog from '@/components/ChapterContentDialog.vue';
 import StatusLabels, { type StatusLabel } from '@/components/StatusLabels.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -83,6 +84,14 @@ const statusLabels = (chapter: Topic3Chapter): StatusLabel[] => {
         count ? { text: `${count} isi`, state: 'filled' } : { text: 'Isi kosong', state: 'missing' },
         chapter.video_category_id ? { text: 'Video', state: 'filled' } : { text: 'Video kosong', state: 'optional' },
     ];
+};
+
+const contentDialogOpen = ref(false);
+const dialogChapter = ref<Topic3Chapter | null>(null);
+
+const openContentDialog = (chapter: Topic3Chapter) => {
+    dialogChapter.value = chapter;
+    contentDialogOpen.value = true;
 };
 
 const page = usePage();
@@ -673,7 +682,10 @@ const saveLeftPanelScroll = () => {
                                     :class="chapter.have_child === 0 ? 'cursor-pointer hover:bg-gray-50' : ''"
                                     @click="chapter.have_child === 0 ? navigateToContent(chapter.id) : null"
                                 >
-                                    <span class="font-medium text-gray-700">{{ chapter.title }}</span>
+                                    <div class="min-w-0 pr-2">
+                                        <span class="font-medium text-gray-700">{{ chapter.title }}</span>
+                                        <StatusLabels v-if="chapter.have_child === 0" :labels="statusLabels(chapter)" />
+                                    </div>
                                     <div class="flex items-center gap-1" @click.stop>
                                         <button
                                             v-if="chapter.have_child === 1"
@@ -690,6 +702,24 @@ const saveLeftPanelScroll = () => {
                                             title="Add Single Chapter (no children)"
                                         >
                                             <Icon icon="mdi:plus" class="h-4 w-4" />
+                                        </button>
+                                        <button
+                                            v-if="chapter.have_child === 0"
+                                            type="button"
+                                            @click="openContentDialog(chapter)"
+                                            class="flex h-7 w-7 items-center justify-center rounded bg-[#337ab7] text-white hover:bg-[#286090]"
+                                            title="Isi surat"
+                                        >
+                                            <Icon icon="mdi:text-box-edit-outline" class="h-4 w-4" />
+                                        </button>
+                                        <button
+                                            v-if="chapter.have_child === 0"
+                                            type="button"
+                                            @click="openVideoModal(chapter)"
+                                            class="flex h-7 w-7 items-center justify-center rounded bg-[#9b59b6] text-white hover:bg-[#8e44ad]"
+                                            title="Pilih video"
+                                        >
+                                            <Icon icon="mdi:video" class="h-4 w-4" />
                                         </button>
                                         <button
                                             @click="openChapterModal('edit', undefined, chapter)"
@@ -756,9 +786,17 @@ const saveLeftPanelScroll = () => {
                                                     </div>
                                                     <div class="flex items-center gap-1" @click.stop>
                                                         <button
+                                                            type="button"
+                                                            @click="openContentDialog(grandchild)"
+                                                            class="flex h-7 w-7 items-center justify-center rounded bg-[#337ab7] text-white hover:bg-[#286090]"
+                                                            title="Isi surat"
+                                                        >
+                                                            <Icon icon="mdi:text-box-edit-outline" class="h-4 w-4" />
+                                                        </button>
+                                                        <button
                                                             @click="openVideoModal(grandchild)"
                                                             class="flex h-7 w-7 items-center justify-center rounded bg-[#9b59b6] text-white hover:bg-[#8e44ad]"
-                                                            title="Select Video"
+                                                            title="Pilih video"
                                                         >
                                                             <Icon icon="mdi:video" class="h-4 w-4" />
                                                         </button>
@@ -794,9 +832,17 @@ const saveLeftPanelScroll = () => {
                                             </div>
                                             <div class="flex items-center gap-1" @click.stop>
                                                 <button
+                                                    type="button"
+                                                    @click="openContentDialog(child)"
+                                                    class="flex h-7 w-7 items-center justify-center rounded bg-[#337ab7] text-white hover:bg-[#286090]"
+                                                    title="Isi surat"
+                                                >
+                                                    <Icon icon="mdi:text-box-edit-outline" class="h-4 w-4" />
+                                                </button>
+                                                <button
                                                     @click="openVideoModal(child)"
                                                     class="flex h-7 w-7 items-center justify-center rounded bg-[#9b59b6] text-white hover:bg-[#8e44ad]"
-                                                    title="Select Video"
+                                                    title="Pilih video"
                                                 >
                                                     <Icon icon="mdi:video" class="h-4 w-4" />
                                                 </button>
@@ -1181,5 +1227,7 @@ const saveLeftPanelScroll = () => {
                 </div>
             </DialogContent>
         </Dialog>
+
+        <ChapterContentDialog v-model:open="contentDialogOpen" base-url="/topic3" categorized :chapter="dialogChapter" />
     </DashboardLayout>
 </template>

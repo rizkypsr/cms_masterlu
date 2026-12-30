@@ -136,7 +136,7 @@ class VideoCategoryController extends Controller
         ];
     }
 
-    public function showVideoCategory(VideoCategory $videoCategory)
+    public function showVideoCategory(Request $request, VideoCategory $videoCategory)
     {
         // Load parent relationship
         $videoCategory->load('parent');
@@ -144,6 +144,7 @@ class VideoCategoryController extends Controller
         // Get main video for this video_category
         $video = Video::where('video_category_id', $videoCategory->id)
             ->whereNull('parent_id')
+            ->withCount('subtitles')
             ->first();
 
         // Get sub-videos: video_sub_group items for this video, with their video children
@@ -151,11 +152,16 @@ class VideoCategoryController extends Controller
         if ($video) {
             $subVideos = VideoSubGroup::where('video_id', $video->id)
                 ->with(['videos' => function ($query) {
-                    $query->orderBy('seq')->orderBy('id');
+                    $query->withCount('subtitles')->orderBy('seq')->orderBy('id');
                 }])
                 ->orderBy('seq')
                 ->orderBy('id')
                 ->get();
+        }
+
+        // The dialog on the list page loads the same data without leaving the page.
+        if ($request->wantsJson()) {
+            return response()->json(['video' => $video, 'subVideos' => $subVideos]);
         }
 
         // Get the category to determine language

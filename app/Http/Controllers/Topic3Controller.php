@@ -75,7 +75,7 @@ class Topic3Controller extends Controller
         ]);
     }
 
-    public function showContent(Topic3Chapter $chapter)
+    public function showContent(Request $request, Topic3Chapter $chapter)
     {
         $chapter->load(['topic3', 'parent']);
 
@@ -86,6 +86,11 @@ class Topic3Controller extends Controller
 
         // Get all content categories for dropdown
         $contentCategories = Topic3ContentCategory::orderBy('seq')->orderBy('name')->get();
+
+        // The dialog on the list page loads the same data without leaving the page.
+        if ($request->wantsJson()) {
+            return response()->json(['contents' => $contents, 'contentCategories' => $contentCategories]);
+        }
 
         return Inertia::render('Topic3/Content', [
             'chapter' => $chapter,

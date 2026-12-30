@@ -27,6 +27,7 @@ import {
     PopoverTrigger,
 } from '@/components/ui/popover';
 import { useToast } from '@/components/ui/toast/use-toast';
+import VideoItemDialog, { type VideoDialogMode } from '@/components/VideoItemDialog.vue';
 import { useReloadOnReturn } from '@/composables/useReloadOnReturn';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import { cn } from '@/lib/utils';
@@ -80,6 +81,16 @@ const videoLabels = (id: number): StatusLabel[] => {
     ];
 
     return status?.subVideos ? [...labels, { text: `${status.subVideos} sub-video`, state: 'filled' }] : labels;
+};
+
+const itemDialogOpen = ref(false);
+const itemDialogMode = ref<VideoDialogMode>('video');
+const dialogItem = ref<VideoCategoryChild | null>(null);
+
+const openItemDialog = (mode: VideoDialogMode, item: VideoCategoryChild) => {
+    itemDialogMode.value = mode;
+    dialogItem.value = item;
+    itemDialogOpen.value = true;
 };
 
 const page = usePage();
@@ -561,6 +572,24 @@ const rightPanelColumns = computed<NestedPanelColumn>(() => ({
         show: onlyEmpty.value ? (child) => !props.videoStatuses[child.id]?.video : undefined,
         actions: [
             {
+                icon: 'mdi:video-plus',
+                color: 'purple',
+                title: 'Link video',
+                onClick: (child) => openItemDialog('video', child),
+            },
+            {
+                icon: 'mdi:closed-caption',
+                color: 'green',
+                title: 'Subtitle',
+                onClick: (child) => openItemDialog('subtitle', child),
+            },
+            {
+                icon: 'mdi:playlist-plus',
+                color: 'navy',
+                title: 'Sub-video',
+                onClick: (child) => openItemDialog('sub-videos', child),
+            },
+            {
                 icon: 'mdi:navigation-variant',
                 color: 'blue',
                 title: 'View',
@@ -751,5 +780,7 @@ const rightPanelColumns = computed<NestedPanelColumn>(() => ({
                 </div>
             </DialogContent>
         </Dialog>
+
+        <VideoItemDialog v-model:open="itemDialogOpen" :mode="itemDialogMode" :item="dialogItem" />
     </DashboardLayout>
 </template>

@@ -6,7 +6,7 @@ import { Card } from '@/components/ui/card';
 
 export interface PanelAction {
     icon: string;
-    color: 'blue' | 'green' | 'orange' | 'red';
+    color: 'blue' | 'navy' | 'purple' | 'green' | 'orange' | 'red';
     title?: string;
     onClick: (item: any, parent?: any) => void;
     show?: (item: any, parent?: any) => boolean;
@@ -50,6 +50,8 @@ const props = withDefaults(defineProps<Props>(), {
 
 const colorClasses = {
     blue: 'bg-[#5bc0de] hover:bg-[#46b8da]',
+    navy: 'bg-[#337ab7] hover:bg-[#286090]',
+    purple: 'bg-[#9b59b6] hover:bg-[#8e44ad]',
     green: 'bg-[#5cb85c] hover:bg-[#4cae4c]',
     orange: 'bg-[#f0ad4e] hover:bg-[#eea236]',
     red: 'bg-[#d9534f] hover:bg-[#d43f3a]',
@@ -133,7 +135,7 @@ const handleScroll = () => {
                             <span class="text-sm text-gray-600">{{ child[columns.children.itemAccessor] }}</span>
                             <StatusLabels v-if="columns.children.labels?.(child).length" :labels="columns.children.labels(child)" />
                         </div>
-                        <div v-if="columns.children.actions" class="flex items-center gap-1" @click.stop>
+                        <div v-if="columns.children.actions" class="flex shrink-0 items-center gap-1" @click.stop>
                             <button
                                 v-for="(action, index) in columns.children.actions"
                                 :key="index"

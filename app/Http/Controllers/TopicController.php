@@ -557,6 +557,10 @@ class TopicController extends Controller
 
     public function detail(Request $request, $categoryId)
     {
+        if ($request->wantsJson() && $request->boolean('available')) {
+            return response()->json($this->availableSegments($request));
+        }
+
         $category = Category::first();
         $topicCategory = TopicCategory::with('topic')->findOrFail($categoryId);
 
@@ -594,7 +598,7 @@ class TopicController extends Controller
                     'timestamp' => $formattedTime,
                     'source' => $segment->audio->title ?? 'Unknown',
                     'seq' => $content->seq,
-                    'content' => ['audio2_id' => $segment->audio2_id],
+                    'content' => ['audio2_id' => $segment->audio2_id, 'segment_id' => $segment->id],
                 ];
 
                 continue;
@@ -620,6 +624,13 @@ class TopicController extends Controller
             }
         }
 
+        $audio2Categories = Audio2Category::query()->orderBy('seq')->orderBy('id')->get(['id', 'title']);
+
+        // The dialog on the list page loads the same data without leaving the page.
+        if ($request->wantsJson()) {
+            return response()->json(['items' => $items, 'audio2Categories' => $audio2Categories]);
+        }
+
         return Inertia::render('Topic/Detail', [
             'category' => $category,
             'topicCategory' => $topicCategory,
@@ -633,7 +644,7 @@ class TopicController extends Controller
                 'search' => trim((string) $request->string('item_search')),
                 'category' => $request->integer('item_category') ?: null,
             ],
-            'audio2Categories' => Audio2Category::query()->orderBy('seq')->orderBy('id')->get(['id', 'title']),
+            'audio2Categories' => $audio2Categories,
         ]);
     }
 
