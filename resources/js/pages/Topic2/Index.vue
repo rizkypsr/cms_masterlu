@@ -28,6 +28,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
+import { useReloadOnReturn } from '@/composables/useReloadOnReturn';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import { cn } from '@/lib/utils';
 
@@ -69,6 +70,8 @@ const props = defineProps<{
     /** Chapters without any page per topic 2 id; complete ones are left out. */
     emptyCounts: Record<number, number>;
 }>();
+
+useReloadOnReturn(['contentCounts', 'imageCounts', 'emptyCounts']);
 
 const onlyEmpty = ref(false);
 const emptyCount = computed(() => props.emptyCounts[props.selectedTopic2?.id ?? 0] ?? 0);

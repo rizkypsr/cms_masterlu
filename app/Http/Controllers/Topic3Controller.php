@@ -7,6 +7,7 @@ use App\Models\Topic3;
 use App\Models\Topic3Chapter;
 use App\Models\Topic3Content;
 use App\Models\Topic3ContentCategory;
+use App\Models\VideoCategory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -52,7 +53,7 @@ class Topic3Controller extends Controller
         }
 
         // Get video categories for modal
-        $videoCategories = \App\Models\VideoCategory::whereNotNull('parent_id')
+        $videoCategories = VideoCategory::whereNotNull('parent_id')
             ->orderBy('parent_id')
             ->orderBy('seq')
             ->get();
@@ -63,6 +64,14 @@ class Topic3Controller extends Controller
             'chapters' => $chapters,
             'selectedTopic3' => $selectedTopic3,
             'videoCategories' => $videoCategories,
+            'contentCounts' => Topic3Content::whereIn('topics3_chapters_id', $topic3 ? Topic3Chapter::where('topics3_id', $topic3->id)->pluck('id') : [])
+                ->groupBy('topics3_chapters_id')->selectRaw('topics3_chapters_id, count(*) as total')->pluck('total', 'topics3_chapters_id'),
+            // Chapters whose parent was deleted never show on the list, so they are not counted.
+            'emptyCounts' => Topic3Chapter::where('have_child', 0)
+                ->where(fn ($query) => $query->whereNull('parent_id')
+                    ->orWhereHas('parent', fn ($parent) => $parent->whereNull('parent_id')->orWhereHas('parent')))
+                ->whereNotIn('id', Topic3Content::whereNotNull('topics3_chapters_id')->select('topics3_chapters_id'))
+                ->groupBy('topics3_id')->selectRaw('topics3_id, count(*) as total')->pluck('total', 'topics3_id'),
         ]);
     }
 
@@ -805,7 +814,7 @@ class Topic3Controller extends Controller
     // Get available video categories for modal
     public function getVideoCategories()
     {
-        $videoCategories = \App\Models\VideoCategory::whereNotNull('parent_id')
+        $videoCategories = VideoCategory::whereNotNull('parent_id')
             ->orderBy('parent_id')
             ->orderBy('seq')
             ->get();

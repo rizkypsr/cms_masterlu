@@ -2,6 +2,7 @@
 import { Icon } from '@iconify/vue';
 import { Head, usePage, useForm, router } from '@inertiajs/vue3';
 import { ref, computed, onMounted } from 'vue';
+import StatusLabels, { type StatusLabel } from '@/components/StatusLabels.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -24,6 +25,7 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from '@/components/ui/popover';
+import { useReloadOnReturn } from '@/composables/useReloadOnReturn';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import { cn } from '@/lib/utils';
 
@@ -59,7 +61,29 @@ const props = defineProps<{
     chapters?: Topic3Chapter[];
     selectedTopic3?: Topic3 | null;
     videoCategories: any[];
+    /** Items per chapter id; chapters without any are left out. */
+    contentCounts: Record<number, number>;
+    /** Chapters without any item per topic 3 id; complete ones are left out. */
+    emptyCounts: Record<number, number>;
 }>();
+
+useReloadOnReturn(['contentCounts', 'emptyCounts']);
+
+const onlyEmpty = ref(false);
+const emptyCount = computed(() => props.emptyCounts[props.selectedTopic3?.id ?? 0] ?? 0);
+
+/** Hides rows instead of filtering the list, because the chapter forms read positions from the full list. */
+const isShown = (chapter: Topic3Chapter): boolean =>
+    !onlyEmpty.value || (chapter.have_child === 0 ? !props.contentCounts[chapter.id] : !!chapter.children?.some(isShown));
+
+const statusLabels = (chapter: Topic3Chapter): StatusLabel[] => {
+    const count = props.contentCounts[chapter.id];
+
+    return [
+        count ? { text: `${count} isi`, state: 'filled' } : { text: 'Isi kosong', state: 'missing' },
+        chapter.video_category_id ? { text: 'Video', state: 'filled' } : { text: 'Video kosong', state: 'optional' },
+    ];
+};
 
 const page = usePage();
 const user = page.props.auth?.user;
@@ -572,7 +596,12 @@ const saveLeftPanelScroll = () => {
                                         :class="{ 'bg-blue-50 ring-2 ring-blue-200': props.selectedTopic3?.id === topic3.id }"
                                         @click="router.visit(`/topic3/${topic3.id}`, { preserveScroll: true })"
                                     >
-                                        <span class="text-sm text-gray-600">{{ topic3.title }}</span>
+                                        <div class="min-w-0 pr-2">
+                                            <span class="text-sm text-gray-600">{{ topic3.title }}</span>
+                                            <span v-if="emptyCounts[topic3.id]" class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-red-800">
+                                                {{ emptyCounts[topic3.id] }} bab kosong
+                                            </span>
+                                        </div>
                                         <div class="flex items-center gap-1" @click.stop>
                                             <button
                                                 @click="router.visit(`/topic3/${topic3.id}`, { preserveScroll: true })"
@@ -621,12 +650,21 @@ const saveLeftPanelScroll = () => {
                         </button>
                     </div>
 
+                    <div v-if="props.chapters?.length" class="flex items-center justify-end border-b border-gray-200 bg-white px-4 py-2">
+                        <label class="flex items-center gap-2 text-sm text-gray-600">
+                            <input v-model="onlyEmpty" type="checkbox" class="h-4 w-4 rounded border-gray-300" />
+                            Hanya yang isinya kosong ({{ emptyCount }})
+                        </label>
+                    </div>
+
                     <!-- Chapter List -->
                     <div class="flex-1 space-y-4 overflow-y-auto bg-white p-4">
+                        <p v-if="onlyEmpty && emptyCount === 0" class="py-8 text-center text-gray-500">Semua bab sudah ada isinya.</p>
                         <template v-if="props.chapters?.length">
                             <Card
                                 v-for="chapter in props.chapters"
                                 :key="chapter.id"
+                                v-show="isShown(chapter)"
                                 class="overflow-hidden rounded-none border-t-4 border-t-[#f0ad4e] shadow-sm"
                             >
                                 <!-- Parent Chapter Header -->
@@ -674,7 +712,7 @@ const saveLeftPanelScroll = () => {
                                 <div v-if="chapter.children?.length" class="space-y-4 p-4">
                                     <template v-for="child in chapter.children" :key="child.id">
                                         <!-- Child with have_child = 1: Display as Card -->
-                                        <Card v-if="child.have_child === 1" class="overflow-hidden rounded-none border-t-4 border-t-[#5bc0de] shadow-sm">
+                                        <Card v-if="child.have_child === 1" v-show="isShown(child)" class="overflow-hidden rounded-none border-t-4 border-t-[#5bc0de] shadow-sm">
                                             <!-- Child Chapter Header -->
                                             <div class="flex items-center justify-between border-b border-gray-200 px-4 py-3">
                                                 <span class="font-medium text-gray-700">{{ child.title }}</span>
@@ -708,10 +746,14 @@ const saveLeftPanelScroll = () => {
                                                 <div
                                                     v-for="grandchild in child.children"
                                                     :key="grandchild.id"
+                                                    v-show="isShown(grandchild)"
                                                     class="flex items-center justify-between border-b border-gray-100 px-4 py-2 last:border-b-0 cursor-pointer hover:bg-gray-50"
                                                     @click="navigateToContent(grandchild.id)"
                                                 >
-                                                    <span class="text-sm text-gray-600">{{ grandchild.title }}</span>
+                                                    <div class="min-w-0 pr-2">
+                                                        <span class="text-sm text-gray-600">{{ grandchild.title }}</span>
+                                                        <StatusLabels :labels="statusLabels(grandchild)" />
+                                                    </div>
                                                     <div class="flex items-center gap-1" @click.stop>
                                                         <button
                                                             @click="openVideoModal(grandchild)"
@@ -742,10 +784,14 @@ const saveLeftPanelScroll = () => {
                                         <!-- Child with have_child = 0: Display as simple list item -->
                                         <div
                                             v-else
+                                            v-show="isShown(child)"
                                             class="flex items-center justify-between border-b border-gray-100 px-4 py-2 cursor-pointer hover:bg-gray-50"
                                             @click="navigateToContent(child.id)"
                                         >
-                                            <span class="text-sm text-gray-600">{{ child.title }}</span>
+                                            <div class="min-w-0 pr-2">
+                                                <span class="text-sm text-gray-600">{{ child.title }}</span>
+                                                <StatusLabels :labels="statusLabels(child)" />
+                                            </div>
                                             <div class="flex items-center gap-1" @click.stop>
                                                 <button
                                                     @click="openVideoModal(child)"

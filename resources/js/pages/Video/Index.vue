@@ -3,6 +3,7 @@ import { Icon } from '@iconify/vue';
 import { Head, usePage, useForm, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
 import NestedCategoryPanel, { type NestedPanelColumn } from '@/components/NestedCategoryPanel.vue';
+import type { StatusLabel } from '@/components/StatusLabels.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -26,6 +27,7 @@ import {
     PopoverTrigger,
 } from '@/components/ui/popover';
 import { useToast } from '@/components/ui/toast/use-toast';
+import { useReloadOnReturn } from '@/composables/useReloadOnReturn';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
 import { cn } from '@/lib/utils';
 
@@ -59,7 +61,26 @@ const props = defineProps<{
     videoCategories?: VideoCategory[];
     selectedCategory?: Category | null;
     videoCategoryStoreUrl?: string | null;
+    /** What each video category of the selected list has, per id. */
+    videoStatuses: Record<number, { video: boolean; subtitle: boolean; subVideos: number }>;
+    /** Video categories without a video link per category id; complete ones are left out. */
+    emptyCounts: Record<number, number>;
 }>();
+
+useReloadOnReturn(['videoStatuses', 'emptyCounts']);
+
+const onlyEmpty = ref(false);
+const emptyCount = computed(() => props.emptyCounts[props.selectedCategory?.id ?? 0] ?? 0);
+
+const videoLabels = (id: number): StatusLabel[] => {
+    const status = props.videoStatuses[id];
+    const labels: StatusLabel[] = [
+        status?.video ? { text: 'Video', state: 'filled' } : { text: 'Video kosong', state: 'missing' },
+        status?.subtitle ? { text: 'Subtitle', state: 'filled' } : { text: 'Subtitle kosong', state: 'optional' },
+    ];
+
+    return status?.subVideos ? [...labels, { text: `${status.subVideos} sub-video`, state: 'filled' }] : labels;
+};
 
 const page = usePage();
 const user = page.props.auth?.user;
@@ -477,6 +498,7 @@ const leftPanelColumns = computed<NestedPanelColumn>(() => ({
         accessor: 'children',
         itemAccessor: 'title',
         onClick: (child) => selectChildCategory(child.id),
+        labels: (child) => (props.emptyCounts[child.id] ? [{ text: `${props.emptyCounts[child.id]} video kosong`, state: 'missing' }] : []),
         actions: [
             {
                 icon: 'mdi:navigation-variant',
@@ -535,6 +557,8 @@ const rightPanelColumns = computed<NestedPanelColumn>(() => ({
         accessor: 'children',
         itemAccessor: 'title',
         onClick: (child) => router.visit(`/video/video-category/${child.id}`, { preserveScroll: true, preserveState: true }),
+        labels: (child) => videoLabels(child.id),
+        show: onlyEmpty.value ? (child) => !props.videoStatuses[child.id]?.video : undefined,
         actions: [
             {
                 icon: 'mdi:navigation-variant',
@@ -610,6 +634,15 @@ const rightPanelColumns = computed<NestedPanelColumn>(() => ({
                             <Icon icon="mdi:plus" class="h-4 w-4" />
                         </button>
                     </div>
+
+                    <div v-if="videoCategories?.length" class="flex items-center justify-end border-b border-gray-200 bg-white px-4 py-2">
+                        <label class="flex items-center gap-2 text-sm text-gray-600">
+                            <input v-model="onlyEmpty" type="checkbox" class="h-4 w-4 rounded border-gray-300" />
+                            Hanya yang videonya kosong ({{ emptyCount }})
+                        </label>
+                    </div>
+
+                    <p v-if="onlyEmpty && emptyCount === 0" class="bg-white pt-8 text-center text-gray-500">Semua sudah ada videonya.</p>
 
                     <!-- Video Category List -->
                     <NestedCategoryPanel

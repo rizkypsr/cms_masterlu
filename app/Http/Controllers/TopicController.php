@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Topic;
 use App\Models\TopicCategory;
 use App\Models\TopicContent;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -50,7 +51,24 @@ class TopicController extends Controller
             'topics' => $topics,
             'selectedTopic' => $selectedTopic,
             'topicCategories' => $topicCategories,
+            'contentCounts' => $this->playableContents()
+                ->whereIn('topics_category_id', TopicCategory::where('topics_id', $selectedTopic?->id)->select('id'))
+                ->groupBy('topics_category_id')->selectRaw('topics_category_id, count(*) as total')->pluck('total', 'topics_category_id'),
+            'emptyCounts' => TopicCategory::where('have_child', 0)
+                ->where(fn ($query) => $query->whereNull('parent_id')->orWhereHas('parent'))
+                ->whereNotIn('id', $this->playableContents()->select('topics_category_id'))
+                ->groupBy('topics_id')->selectRaw('topics_id, count(*) as total')->pluck('total', 'topics_id'),
         ]);
+    }
+
+    /**
+     * Items whose audio still exists; the detail page leaves out the others.
+     */
+    private function playableContents(): Builder
+    {
+        return TopicContent::where(fn ($query) => $query
+            ->where(fn ($legacy) => $legacy->where('type', '!=', 'audio2')->whereIn('id_header', AudioSubtitle::select('id')))
+            ->orWhere(fn ($new) => $new->where('type', 'audio2')->whereIn('id_header', Audio2Segment::select('id'))));
     }
 
     public function store(Request $request)

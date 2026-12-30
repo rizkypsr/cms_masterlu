@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue';
 import { computed, ref, onMounted, onBeforeUpdate, onUpdated, watch } from 'vue';
+import StatusLabels, { type StatusLabel } from '@/components/StatusLabels.vue';
 import { Card } from '@/components/ui/card';
 
 export interface PanelAction {
@@ -28,6 +29,10 @@ export interface NestedPanelColumn {
         itemAccessor: string;
         actions?: PanelAction[];
         onClick?: (item: any) => void;
+        /** What is filled in and what is missing, shown under the title. */
+        labels?: (item: any) => StatusLabel[];
+        /** Hides children, and the groups left without any. */
+        show?: (item: any) => boolean;
     };
 }
 
@@ -55,6 +60,12 @@ const shouldShowAction = (action: PanelAction, item: any, parent?: any) => {
         return action.show(item, parent);
     }
     return true;
+};
+
+const isItemShown = (item: any) => {
+    const children = props.columns.children;
+
+    return !children?.show || !!item[children.accessor]?.some(children.show);
 };
 
 // Scroll preservation using sessionStorage
@@ -86,6 +97,7 @@ const handleScroll = () => {
         <template v-if="data.length">
             <Card
                 v-for="item in data"
+                v-show="isItemShown(item)"
                 :key="item.id"
                 class="overflow-hidden rounded-none border-t-4 border-t-[#f0ad4e] shadow-sm"
             >
@@ -109,6 +121,7 @@ const handleScroll = () => {
                 <div v-if="columns.children && item[columns.children.accessor]?.length">
                     <div
                         v-for="child in item[columns.children.accessor]"
+                        v-show="columns.children.show?.(child) ?? true"
                         :key="child.id"
                         :class="[
                             'flex items-center justify-between border-b border-gray-100 px-4 py-2 last:border-b-0',
@@ -116,7 +129,10 @@ const handleScroll = () => {
                         ]"
                         @click="columns.children.onClick ? columns.children.onClick(child) : undefined"
                     >
-                        <span class="text-sm text-gray-600">{{ child[columns.children.itemAccessor] }}</span>
+                        <div class="min-w-0 pr-2">
+                            <span class="text-sm text-gray-600">{{ child[columns.children.itemAccessor] }}</span>
+                            <StatusLabels v-if="columns.children.labels?.(child).length" :labels="columns.children.labels(child)" />
+                        </div>
                         <div v-if="columns.children.actions" class="flex items-center gap-1" @click.stop>
                             <button
                                 v-for="(action, index) in columns.children.actions"

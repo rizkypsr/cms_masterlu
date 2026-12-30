@@ -2,6 +2,7 @@
 import { Icon } from '@iconify/vue';
 import { Head, usePage, useForm, router } from '@inertiajs/vue3';
 import { ref, computed } from 'vue';
+import StatusLabels, { type StatusLabel } from '@/components/StatusLabels.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
@@ -11,6 +12,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useReloadOnReturn } from '@/composables/useReloadOnReturn';
 import DashboardLayout from '@/layouts/DashboardLayout.vue';
 
 interface Topic {
@@ -42,7 +44,26 @@ const props = defineProps<{
     topics: Topic[];
     selectedTopic: Topic | null;
     topicCategories: TopicCategory[];
+    /** Playable items per chapter id; chapters without any are left out. */
+    contentCounts: Record<number, number>;
+    /** Chapters without any playable item per topic id; complete ones are left out. */
+    emptyCounts: Record<number, number>;
 }>();
+
+useReloadOnReturn(['contentCounts', 'emptyCounts']);
+
+const onlyEmpty = ref(false);
+const emptyCount = computed(() => props.emptyCounts[props.selectedTopic?.id ?? 0] ?? 0);
+
+/** Hides rows instead of filtering the list, because the forms read positions from the full list. */
+const isShown = (category: TopicCategory): boolean =>
+    !onlyEmpty.value || (category.have_child === 0 ? !props.contentCounts[category.id] : !!category.children?.some(isShown));
+
+const statusLabels = (category: TopicCategory): StatusLabel[] => {
+    const count = props.contentCounts[category.id];
+
+    return [count ? { text: `${count} audio`, state: 'filled' } : { text: 'Isi kosong', state: 'missing' }];
+};
 
 const page = usePage();
 const user = page.props.auth?.user;
@@ -359,7 +380,12 @@ const navigateToDetail = (category: TopicCategory) => {
                                 @click="selectTopic(topic.id)"
                             >
                                 <div class="flex items-center justify-between px-4 py-3">
-                                    <span class="font-medium text-gray-700">{{ topic.title }}</span>
+                                    <div class="min-w-0 pr-2">
+                                        <span class="font-medium text-gray-700">{{ topic.title }}</span>
+                                        <span v-if="emptyCounts[topic.id]" class="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-red-800">
+                                            {{ emptyCounts[topic.id] }} bab kosong
+                                        </span>
+                                    </div>
                                     <div class="flex items-center gap-1" @click.stop>
                                         <button
                                             @click="openModal('edit', topic)"
@@ -406,12 +432,21 @@ const navigateToDetail = (category: TopicCategory) => {
                         </div>
                     </div>
 
+                    <div v-if="topicCategories.length" class="flex items-center justify-end border-b border-gray-200 bg-white px-4 py-2">
+                        <label class="flex items-center gap-2 text-sm text-gray-600">
+                            <input v-model="onlyEmpty" type="checkbox" class="h-4 w-4 rounded border-gray-300" />
+                            Hanya yang isinya kosong ({{ emptyCount }})
+                        </label>
+                    </div>
+
                     <!-- Categories List -->
                     <div class="flex-1 space-y-4 overflow-y-auto bg-white p-4">
+                        <p v-if="onlyEmpty && emptyCount === 0" class="py-8 text-center text-gray-500">Semua bab sudah ada isinya.</p>
                         <template v-if="topicCategories.length">
                             <Card
                                 v-for="category in topicCategories"
                                 :key="category.id"
+                                v-show="isShown(category)"
                                 class="overflow-hidden rounded-none border-t-4 border-t-[#f0ad4e] shadow-sm"
                             >
                                 <!-- Category Header -->
@@ -420,7 +455,10 @@ const navigateToDetail = (category: TopicCategory) => {
                                     :class="category.have_child === 0 ? 'cursor-pointer hover:bg-gray-50' : ''"
                                     @click="category.have_child === 0 ? navigateToDetail(category) : null"
                                 >
-                                    <span class="font-medium text-gray-700">{{ category.title }}</span>
+                                    <div class="min-w-0 pr-2">
+                                        <span class="font-medium text-gray-700">{{ category.title }}</span>
+                                        <StatusLabels v-if="category.have_child === 0" :labels="statusLabels(category)" />
+                                    </div>
                                     <div class="flex items-center gap-1" @click.stop>
                                         <button
                                             v-if="category.have_child === 1"
@@ -452,10 +490,14 @@ const navigateToDetail = (category: TopicCategory) => {
                                     <div
                                         v-for="child in category.children"
                                         :key="child.id"
+                                        v-show="isShown(child)"
                                         class="flex items-center justify-between border-b border-gray-100 px-4 py-2 last:border-b-0 cursor-pointer hover:bg-gray-50"
                                         @click="navigateToDetail(child)"
                                     >
-                                        <span class="text-sm text-gray-600">{{ child.title }}</span>
+                                        <div class="min-w-0 pr-2">
+                                            <span class="text-sm text-gray-600">{{ child.title }}</span>
+                                            <StatusLabels :labels="statusLabels(child)" />
+                                        </div>
                                         <div class="flex items-center gap-1" @click.stop>
                                             <button
                                                 @click="openCategoryModal('editChild', child)"

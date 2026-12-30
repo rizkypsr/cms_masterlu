@@ -131,3 +131,21 @@ it('reorders and deletes mixed Audio 1 and Audio 2 items', function () {
     $this->delete('/topic/content/'.TopicContent::where('type', 'audio')->value('id'));
     expect(TopicContent::get(['type', 'seq'])->toArray())->toBe([['type' => 'audio2', 'seq' => 1]]);
 });
+
+it('counts playable items and empty chapters on the topic list', function () {
+    DB::table('topics_category')->insert([
+        ['id' => 8, 'parent_id' => null, 'topics_id' => 1, 'title' => 'Grup', 'have_child' => 1],
+        ['id' => 9, 'parent_id' => 8, 'topics_id' => 1, 'title' => 'Audio 2', 'have_child' => 0],
+        ['id' => 10, 'parent_id' => 8, 'topics_id' => 1, 'title' => 'Kosong', 'have_child' => 0],
+        ['id' => 11, 'parent_id' => 8, 'topics_id' => 1, 'title' => 'Audionya terhapus', 'have_child' => 0],
+        ['id' => 12, 'parent_id' => 99, 'topics_id' => 1, 'title' => 'Induknya terhapus', 'have_child' => 0],
+    ]);
+    DB::table('topics_content')->insert([
+        ['topics_category_id' => 9, 'type' => 'audio2', 'id_header' => $this->segment->id],
+        ['topics_category_id' => 11, 'type' => 'audio', 'id_header' => 999],
+    ]);
+
+    $this->get('/topic?topic_id=1')->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('contentCounts', fn ($counts) => $counts->all() == [7 => 1, 9 => 1])
+        ->where('emptyCounts', fn ($counts) => $counts->all() == [1 => 2]));
+});

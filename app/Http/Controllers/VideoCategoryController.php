@@ -7,6 +7,7 @@ use App\Models\Video;
 use App\Models\VideoCategory;
 use App\Models\VideoSubGroup;
 use App\Models\VideoSubtitle;
+use Done\Subtitles\Subtitles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -53,6 +54,7 @@ class VideoCategoryController extends Controller
             'videoCategories' => $videoCategories,
             'selectedCategory' => $selectedCategory,
             'videoCategoryStoreUrl' => $videoCategoryStoreUrl,
+            ...$this->videoStatus($category),
         ]);
     }
 
@@ -96,7 +98,42 @@ class VideoCategoryController extends Controller
             'videoCategories' => $videoCategories,
             'selectedCategory' => $selectedCategory,
             'videoCategoryStoreUrl' => $videoCategoryStoreUrl,
+            ...$this->videoStatus($category),
         ]);
+    }
+
+    /**
+     * What the video categories of the selected list have, and how many still lack a video per list.
+     */
+    private function videoStatus(?Category $category): array
+    {
+        $linked = fn ($query) => $query->whereNull('parent_id')->where('url', '!=', '');
+        $subVideoCounts = $category ? DB::table('video as sub')
+            ->join('video_sub_group as sub_group', 'sub_group.id', '=', 'sub.video_sub_group_id')
+            ->join('video as main', 'main.id', '=', 'sub_group.video_id')
+            ->join('video_category', 'video_category.id', '=', 'main.video_category_id')
+            ->where('video_category.sub_category_id', $category->id)
+            ->groupBy('main.video_category_id')
+            ->selectRaw('main.video_category_id, count(*) as total')
+            ->pluck('total', 'main.video_category_id') : [];
+
+        return [
+            'videoStatuses' => VideoCategory::whereNotNull('parent_id')
+                ->where('sub_category_id', $category?->id)
+                ->withExists([
+                    'videos as has_video' => $linked,
+                    'videos as has_subtitle' => fn ($query) => $query->whereNull('parent_id')->has('subtitles'),
+                ])
+                ->get()
+                ->mapWithKeys(fn (VideoCategory $item) => [$item->id => [
+                    'video' => (bool) $item->has_video,
+                    'subtitle' => (bool) $item->has_subtitle,
+                    'subVideos' => $subVideoCounts[$item->id] ?? 0,
+                ]]),
+            'emptyCounts' => VideoCategory::whereHas('parent')
+                ->whereDoesntHave('videos', $linked)
+                ->groupBy('sub_category_id')->selectRaw('sub_category_id, count(*) as total')->pluck('total', 'sub_category_id'),
+        ];
     }
 
     public function showVideoCategory(VideoCategory $videoCategory)
@@ -939,7 +976,7 @@ class VideoCategoryController extends Controller
             }
 
             // Parse SRT file using mantas-done/subtitles
-            $subtitles = (new \Done\Subtitles\Subtitles)->loadFromString($content);
+            $subtitles = (new Subtitles)->loadFromString($content);
 
             // Convert to internal format and save
             $internalFormat = $subtitles->getInternalFormat();
