@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\ChapterImage;
+use App\Support\R2;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -103,7 +104,7 @@ it('logs a file it cannot delete and carries on with the rest', function () {
     Storage::set('r2', $disk);
     Log::spy();
 
-    ChapterImage::deleteFiles(['a.webp', null, 'b.webp']);
+    R2::delete(['a.webp', null, 'b.webp']);
 
     Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message, array $context) => $context === ['path' => 'a.webp', 'error' => 'R2 down']);
 });

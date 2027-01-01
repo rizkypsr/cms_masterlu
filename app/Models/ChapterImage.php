@@ -2,11 +2,9 @@
 
 namespace App\Models;
 
+use App\Support\R2;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
-use Throwable;
 
 /**
  * A picture of a book or Topik 2 chapter, stored in Cloudflare R2.
@@ -21,8 +19,6 @@ class ChapterImage extends Model
         'book' => BookChapter::class,
         'topics2' => Topic2Chapter::class,
     ];
-
-    public const DISK = 'r2';
 
     protected $table = 'chapter_images';
 
@@ -66,7 +62,7 @@ class ChapterImage extends Model
             $images = self::where('owner_type', $ownerType)->whereIn('chapter_id', $ids)->get();
 
             self::whereKey($images->modelKeys())->delete();
-            self::deleteFiles($images->map->path());
+            R2::delete($images->map->path());
         }
     }
 
@@ -86,26 +82,6 @@ class ChapterImage extends Model
         }
 
         return $ids;
-    }
-
-    /**
-     * A file that cannot be deleted is only logged: a leftover file is harmless, a row without a file is a broken picture.
-     *
-     * @param  iterable<string|null>  $paths
-     */
-    public static function deleteFiles(iterable $paths): void
-    {
-        foreach ($paths as $path) {
-            if ($path === null) {
-                continue;
-            }
-
-            try {
-                Storage::disk(self::DISK)->delete($path);
-            } catch (Throwable $e) {
-                Log::warning('Chapter image file not deleted from R2', ['path' => $path, 'error' => $e->getMessage()]);
-            }
-        }
     }
 
     /**

@@ -624,7 +624,7 @@ const handleUnduhDelete = () => {
                         <input
                             id="unduh-cover"
                             type="file"
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/webp"
                             @change="(e) => unduhForm.cover = (e.target as HTMLInputElement).files?.[0] || null"
                             class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-200"
                         />
